@@ -47,9 +47,8 @@ public static class WingetOutputParser
     /// </summary>
     public static WingetParseResult ParseUpgradeList(string output, string defaultSource = "winget")
     {
-        var lines = SplitLines(output);
-        var header = FindHeader(lines, [NameColumn, IdColumn, VersionColumn, AvailableColumn], [SourceColumn]);
-        if (header is null)
+        var rows = ReadTableRows(SplitLines(output), [NameColumn, IdColumn, VersionColumn, AvailableColumn], [SourceColumn]);
+        if (rows is null)
         {
             return new([], ["O cabeçalho da lista de atualizações não foi reconhecido."]);
         }
@@ -58,7 +57,7 @@ public static class WingetOutputParser
         var packageKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var warnings = new List<string>();
 
-        foreach (var line in EnumerateDataLines(lines, header.LineIndex))
+        foreach (var (header, line) in rows)
         {
             var fields = SliceColumns(line, header.Columns);
             var id = EmptyToNull(fields.GetValueOrDefault(IdColumn));
@@ -96,9 +95,8 @@ public static class WingetOutputParser
     /// </summary>
     public static IReadOnlyList<InstallablePackage> ParseSearchResults(string output, string defaultSource = "winget")
     {
-        var lines = SplitLines(output);
-        var header = FindHeader(lines, [NameColumn, IdColumn], [VersionColumn, MatchColumn, SourceColumn]);
-        if (header is null)
+        var rows = ReadTableRows(SplitLines(output), [NameColumn, IdColumn], [VersionColumn, MatchColumn, SourceColumn]);
+        if (rows is null)
         {
             return [];
         }
@@ -106,7 +104,7 @@ public static class WingetOutputParser
         var packages = new List<InstallablePackage>();
         var packageKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var line in EnumerateDataLines(lines, header.LineIndex))
+        foreach (var (header, line) in rows)
         {
             var fields = SliceColumns(line, header.Columns);
             var id = EmptyToNull(fields.GetValueOrDefault(IdColumn));
@@ -139,31 +137,99 @@ public static class WingetOutputParser
     private static string PackageKey(string id, string source) => $"{id}\u001f{source}";
 
     /// <summary>
-    /// Procura a primeira linha que contém todos os cabeçalhos obrigatórios. Os opcionais entram
-    /// na lista de colunas só quando aparecem na linha.
+    /// Lê as linhas de dados de todas as tabelas da saída, cada uma com as colunas do seu próprio
+    /// cabeçalho. O WinGet pode imprimir mais de uma tabela, com larguras diferentes — por exemplo,
+    /// "The following packages have an upgrade available, but require explicit targeting for upgrade:"
+    /// seguida de uma segunda tabela. Retorna <c>null</c> quando nenhum cabeçalho foi reconhecido.
     /// </summary>
-    private static HeaderInfo? FindHeader(string[] lines, string[] required, string[] optional)
+    private static List<(HeaderInfo Header, string Line)>? ReadTableRows(string[] lines, string[] required, string[] optional)
     {
-        for (var lineIndex = 0; lineIndex < lines.Length; lineIndex++)
+        var rows = new List<(HeaderInfo Header, string Line)>();
+        HeaderInfo? header = null;
+        var anyHeader = false;
+        var readingData = false;
+
+        for (var index = 0; index < lines.Length; index++)
         {
-            var line = lines[lineIndex];
-            var requiredColumns = required.Select(name => FindColumn(line, name)).ToArray();
-            if (requiredColumns.Any(column => column.Position < 0))
+            var line = lines[index];
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
 
-            var columns = requiredColumns
-                .Concat(optional.Select(name => FindColumn(line, name)).Where(column => column.Position >= 0))
-                .ToArray();
-            // Dois cabeçalhos na mesma posição indicam uma linha que não é o cabeçalho real.
-            if (columns.Select(column => column.Position).Distinct().Count() == columns.Length)
+            if (IsSeparator(line))
             {
-                return new HeaderInfo(lineIndex, columns.OrderBy(column => column.Position).ToArray());
+                readingData = header is not null;
+                continue;
+            }
+
+            // Um cabeçalho só é aceito quando a próxima linha não vazia é a de traços; assim um
+            // aplicativo chamado "Name" não é confundido com o início de outra tabela.
+            var candidate = TryReadHeader(line, required, optional);
+            if (candidate is not null && NextNonEmptyLineIsSeparator(lines, index))
+            {
+                header = candidate;
+                anyHeader = true;
+                readingData = false;
+                continue;
+            }
+
+            if (!readingData || header is null)
+            {
+                continue;
+            }
+
+            if (IsFooter(line))
+            {
+                // Rodapé ou texto entre tabelas: nada é lido até o próximo cabeçalho.
+                readingData = false;
+                continue;
+            }
+
+            rows.Add((header, line));
+        }
+
+        // Saída sem linha de traços: mantém o comportamento antigo de não ler nada.
+        if (!anyHeader && lines.Any(line => TryReadHeader(line, required, optional) is not null))
+        {
+            return rows;
+        }
+
+        return anyHeader ? rows : null;
+    }
+
+    private static bool NextNonEmptyLineIsSeparator(string[] lines, int index)
+    {
+        for (var next = index + 1; next < lines.Length; next++)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[next]))
+            {
+                return IsSeparator(lines[next]);
             }
         }
 
-        return null;
+        return false;
+    }
+
+    /// <summary>
+    /// Reconhece uma linha de cabeçalho com todos os cabeçalhos obrigatórios. Os opcionais entram
+    /// na lista de colunas só quando aparecem na linha.
+    /// </summary>
+    private static HeaderInfo? TryReadHeader(string line, string[] required, string[] optional)
+    {
+        var requiredColumns = required.Select(name => FindColumn(line, name)).ToArray();
+        if (requiredColumns.Any(column => column.Position < 0))
+        {
+            return null;
+        }
+
+        var columns = requiredColumns
+            .Concat(optional.Select(name => FindColumn(line, name)).Where(column => column.Position >= 0))
+            .ToArray();
+        // Dois cabeçalhos na mesma posição indicam uma linha que não é o cabeçalho real.
+        return columns.Select(column => column.Position).Distinct().Count() == columns.Length
+            ? new HeaderInfo(columns.OrderBy(column => column.Position).ToArray())
+            : null;
     }
 
     private static ColumnPosition FindColumn(string line, string columnName)
@@ -188,34 +254,6 @@ public static class WingetOutputParser
         }
 
         return new ColumnPosition(columnName, -1);
-    }
-
-    /// <summary>
-    /// Linhas de dados: depois do cabeçalho e da linha de traços, sem linhas vazias e sem o
-    /// rodapé ("N atualizações disponíveis").
-    /// </summary>
-    private static IEnumerable<string> EnumerateDataLines(string[] lines, int headerIndex)
-    {
-        var separatorFound = false;
-        for (var index = headerIndex + 1; index < lines.Length; index++)
-        {
-            var line = lines[index];
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                continue;
-            }
-
-            if (IsSeparator(line))
-            {
-                separatorFound = true;
-                continue;
-            }
-
-            if (separatorFound && !IsFooter(line))
-            {
-                yield return line;
-            }
-        }
     }
 
     /// <summary>Recorta a linha nas posições das colunas: cada valor vai até o início da coluna seguinte.</summary>
@@ -263,7 +301,7 @@ public static class WingetOutputParser
     private static string? EmptyToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private sealed record HeaderInfo(int LineIndex, IReadOnlyList<ColumnPosition> Columns)
+    private sealed record HeaderInfo(IReadOnlyList<ColumnPosition> Columns)
     {
         public bool Has(string columnName) => Columns.Any(column => column.Name == columnName);
     }

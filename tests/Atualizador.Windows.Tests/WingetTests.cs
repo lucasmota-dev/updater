@@ -85,6 +85,35 @@ public sealed class WingetOutputParserTests
     }
 
     [TestMethod]
+    public void ParseUpgradeList_ReadsSecondTableWithItsOwnColumns()
+    {
+        // Saída real: pacotes que exigem seleção explícita vêm numa segunda tabela, com outras larguras.
+        const string output = """
+            Name               Id             Version       Available
+            -------------------------------------------------------------
+            GitHub Copilot CLI GitHub.Copilot 1.0.117       1.0.118
+            Microsoft Edge     Microsoft.Edge 155.0.4283.45 156.0.4314.58
+            3 upgrades available.
+
+            The following packages have an upgrade available, but require explicit targeting for upgrade:
+            Name           Id                   Version     Available
+            -----------------------------------------------------------
+            Android Studio Google.AndroidStudio 2026.2.2.10 2026.2.2.11
+            """;
+
+        var result = WingetOutputParser.ParseUpgradeList(output);
+
+        Assert.HasCount(3, result.Packages);
+        Assert.AreEqual("GitHub.Copilot", result.Packages[0].Id);
+        Assert.AreEqual("Microsoft.Edge", result.Packages[1].Id);
+        Assert.AreEqual("Android Studio", result.Packages[2].Name);
+        Assert.AreEqual("Google.AndroidStudio", result.Packages[2].Id);
+        Assert.AreEqual("2026.2.2.10", result.Packages[2].InstalledVersion);
+        Assert.AreEqual("2026.2.2.11", result.Packages[2].AvailableVersion);
+        Assert.IsEmpty(result.Warnings);
+    }
+
+    [TestMethod]
     public void ParseUpgradeList_ReturnsWarningForUnknownHeader()
     {
         var result = WingetOutputParser.ParseUpgradeList("Nenhuma atualização encontrada.");
