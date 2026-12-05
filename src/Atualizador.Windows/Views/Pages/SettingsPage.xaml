@@ -45,39 +45,6 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                    <DockPanel Style="{StaticResource SettingRowStyle}">
-                        <ComboBox ItemsSource="{Binding Appearance.AccentOptions}"
-                                  SelectedItem="{Binding Appearance.SelectedAccent, Mode=TwoWay}"
-                                  DisplayMemberPath="Name"
-                                  AutomationProperties.Name="Cor de destaque predefinida"
-                                  Style="{StaticResource RowComboBoxStyle}" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Cor de destaque" Style="{DynamicResource LabelTextStyle}" />
-                            <TextBlock Text="Usada no botão principal, na seleção e no foco." Style="{DynamicResource OptionalCaptionTextStyle}" />
-                        </StackPanel>
-                    </DockPanel>
-
-                    <Rectangle Style="{StaticResource RowSeparatorStyle}" />
-
-                    <DockPanel Style="{StaticResource SettingRowStyle}">
-                        <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox Width="140" Text="{Binding Appearance.CustomAccentHex, UpdateSourceTrigger=PropertyChanged}"
-                                     Tag="#0071E3"
-                                     AutomationProperties.Name="Código hexadecimal da cor"
-                                     Style="{DynamicResource SettingsTextBoxStyle}" />
-                            <Button Margin="8,0,0,0" Content="Aplicar"
-                                    Command="{Binding Appearance.ApplyCustomAccentCommand}"
-                                    AutomationProperties.Name="Aplicar cor personalizada"
-                                    Style="{DynamicResource SecondaryButtonStyle}" />
-                        </StackPanel>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Cor personalizada" Style="{DynamicResource LabelTextStyle}" />
-                            <TextBlock Text="{Binding Appearance.ValidationMessage}" Foreground="{DynamicResource ErrorBrush}" Style="{DynamicResource OptionalCaptionTextStyle}" />
-                        </StackPanel>
-                    </DockPanel>
-
                     <Button Margin="0,10,0,0" HorizontalAlignment="Left" Content="Restaurar aparência padrão"
                             Command="{Binding Appearance.RestoreDefaultsCommand}"
                             Style="{DynamicResource PlainButtonStyle}" />

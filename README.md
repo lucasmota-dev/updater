@@ -11,7 +11,7 @@ Feito em C#, WPF e .NET 10. Interface em português do Brasil.
 - **Exclusões:** aplicativos que você não quer atualizar (por exemplo, uma versão específica de que você depende) ficam fora das verificações, manuais ou agendadas.
 - **Agendamento:** atualização automática a cada intervalo de horas, diária ou semanal, por uma tarefa do Agendador de Tarefas do Windows.
 - **Histórico:** registro local de todas as verificações, atualizações e instalações.
-- **Aparência:** tema claro, escuro ou igual ao do Windows; cor de destaque do sistema, predefinida ou personalizada; menu lateral que pode ser recolhido.
+- **Aparência:** tema claro, escuro ou igual ao do Windows; cor de destaque fixa (azul padrão); menu lateral que pode ser recolhido.
 - **Área de notificação:** opção de continuar rodando na bandeja ao fechar a janela.
 - **Atualização do próprio app:** ao abrir, o App Updater procura uma versão nova no GitHub e se atualiza sozinho. Também há o botão **Buscar nova versão** em Configurações.
 

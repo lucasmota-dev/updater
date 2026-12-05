@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Valores iniciais da cor de destaque. O AppearanceService substitui todas estas chaves
-         ao abrir o app e sempre que o usuário muda a cor em Configurações. -->
+    <!-- Cor de destaque fixa (azul padrão). Não há opção de cor personalizada. -->
     <Color x:Key="AccentColor">#0071E3</Color>
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="AccentBrushHover" Color="#0062C4" />
