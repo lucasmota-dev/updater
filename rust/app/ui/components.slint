@@ -63,10 +63,15 @@ export component HigButton inherits Pressable {
     in property <string> text;
     in property <ButtonKind> kind: ButtonKind.gray;
     in property <string> tooltip;
+    // `text` é um glifo da fonte de ícones (botão só com ícone; defina `accessible-label`).
+    in property <bool> icon;
 
     min-height: Tokens.control-height;
+    max-height: Tokens.control-height;
     min-width: label.preferred-width + 2 * Tokens.space-3;
+    preferred-width: self.min-width;
     horizontal-stretch: 0;
+    vertical-stretch: 0;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;
     accessible-label: root.text;
@@ -85,7 +90,8 @@ export component HigButton inherits Pressable {
         width: 100%;
         height: 100%;
         text: root.text;
-        font-size: Tokens.font-body;
+        font-family: root.icon ? Tokens.icon-font-family : Tokens.font-family;
+        font-size: root.icon ? Tokens.icon-size : Tokens.font-body;
         font-weight: root.kind == ButtonKind.filled ? 600 : 400;
         color: root.kind == ButtonKind.filled ? Tokens.on-accent
             : root.kind == ButtonKind.plain ? Tokens.accent-text
@@ -103,7 +109,7 @@ export component NavItem inherits Pressable {
     in property <bool> collapsed;
 
     radius: Tokens.radius-nav;
-    height: Tokens.control-height;
+    height: 36px;
     accessible-role: tab;
     accessible-label: root.text;
     accessible-checkable: true;
@@ -122,10 +128,10 @@ export component NavItem inherits Pressable {
         spacing: Tokens.space-2;
 
         Text {
-            width: 16px;
+            width: 20px;
             text: root.glyph;
-            font-size: Tokens.font-body;
-            font-weight: 600;
+            font-family: Tokens.icon-font-family;
+            font-size: Tokens.icon-size;
             color: root.selected ? Tokens.accent-text : Tokens.label-secondary;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -216,6 +222,7 @@ export component PageHeader {
         spacing: Tokens.space-4;
 
         VerticalLayout {
+            horizontal-stretch: 1;
             spacing: 2px;
             PageTitle {
                 text: root.title;
@@ -227,7 +234,13 @@ export component PageHeader {
             }
         }
 
-        @children
+        // A ação fica no tamanho normal de botão, centralizada na altura do título.
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+
+            @children
+        }
     }
 }
 

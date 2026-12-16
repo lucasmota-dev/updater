@@ -158,7 +158,8 @@ export component AppWindow inherits Window {
                     spacing: Tokens.space-2;
 
                     HigButton {
-                        text: "☰";
+                        text: "\u{E700}";
+                        icon: true;
                         kind: ButtonKind.plain;
                         tooltip: Shell.nav-collapsed ? "Expandir o menu" : "Recolher o menu";
                         accessible-label: Shell.nav-collapsed ? "Expandir o menu" : "Recolher o menu";
@@ -175,11 +176,11 @@ export component AppWindow inherits Window {
                 }
 
                 for entry in [
-                    { page: Page.updates, text: "Atualizações", glyph: "↻" },
-                    { page: Page.install, text: "Instalar", glyph: "↓" },
-                    { page: Page.history, text: "Histórico", glyph: "≡" },
-                    { page: Page.settings, text: "Configurações", glyph: "⚙" },
-                    { page: Page.about, text: "Sobre", glyph: "i" },
+                    { page: Page.updates, text: "Atualizações", glyph: "\u{E895}" },
+                    { page: Page.install, text: "Instalar", glyph: "\u{E896}" },
+                    { page: Page.history, text: "Histórico", glyph: "\u{E81C}" },
+                    { page: Page.settings, text: "Configurações", glyph: "\u{E713}" },
+                    { page: Page.about, text: "Sobre", glyph: "\u{E946}" },
                 ]: NavItem {
                     text: entry.text;
                     glyph: entry.glyph;

@@ -4,13 +4,17 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
-use updater_core::process::SystemProcessExecutor;
+use updater_core::process::{CancelToken, SystemProcessExecutor, system32_path};
 use updater_core::storage::{DayOfWeek, ScheduleMode, SchedulePreferences, ScheduleScope};
-use updater_core::tasks::TaskScheduler;
+use updater_core::tasks::{
+    STARTUP_TASK_NAME, TaskResult, TaskScheduler, UPDATE_TASK_NAME, elevated_delete_parameters,
+};
 
 use crate::context::Context;
+use crate::elevation::{AdminRun, run_as_admin};
 use crate::ui::post;
 use crate::{AppWindow, ExcludedRow, SettingsState, updates};
 
@@ -57,7 +61,9 @@ fn bind_schedule(window: &AppWindow, context: &Arc<Context>) {
     let (weak, ctx) = (window.as_weak(), Arc::clone(context));
     state.on_disable_schedule(move || {
         run_in_background(&weak, &ctx, |weak, ctx| {
-            let result = scheduler().disable_update_task();
+            let result = fixing_legacy_task(weak, ctx, UPDATE_TASK_NAME, false, || {
+                scheduler().disable_update_task()
+            });
             let message = if result.succeeded {
                 let preferences = SchedulePreferences {
                     mode: ScheduleMode::Desligado,
@@ -90,7 +96,9 @@ fn bind_schedule(window: &AppWindow, context: &Arc<Context>) {
             ) {
                 return;
             }
-            let result = scheduler().remove_update_task();
+            let result = fixing_legacy_task(weak, ctx, UPDATE_TASK_NAME, false, || {
+                scheduler().remove_update_task()
+            });
             let message = if result.succeeded {
                 let _ = ctx.schedule.save(&SchedulePreferences::default());
                 "Agendamento removido.".to_owned()
@@ -116,7 +124,9 @@ fn bind_startup_and_tray(window: &AppWindow, context: &Arc<Context>) {
     let (weak, ctx) = (window.as_weak(), Arc::clone(context));
     state.on_start_with_windows_changed(move |enabled| {
         run_in_background(&weak, &ctx, move |weak, ctx| {
-            let result = scheduler().set_startup_task(enabled);
+            let result = fixing_legacy_task(weak, ctx, STARTUP_TASK_NAME, enabled, || {
+                scheduler().set_startup_task(enabled)
+            });
             let message = if result.succeeded {
                 let _ = ctx.start_with_windows.save(enabled);
                 if enabled {
@@ -248,7 +258,11 @@ fn save_schedule(weak: &Weak<AppWindow>, context: &Arc<Context>) {
         selected_packages,
     };
     run_in_background(weak, context, move |weak, ctx| {
-        let result = scheduler().save_update_task(&preferences);
+        // Com "Desligado", remover a tarefa antiga já basta; não há o que recriar.
+        let recreate = preferences.mode != ScheduleMode::Desligado;
+        let result = fixing_legacy_task(weak, ctx, UPDATE_TASK_NAME, recreate, || {
+            scheduler().save_update_task(&preferences)
+        });
         let message = if !result.succeeded {
             result.message
         } else if ctx.schedule.save(&preferences).is_err() {
@@ -287,6 +301,57 @@ fn show_schedule(window: &AppWindow, preferences: &SchedulePreferences) {
 }
 
 /// Executa `work` numa thread de trabalho (o Agendador de Tarefas e as confirmações bloqueiam).
+/// Executa `operation`. Se o Windows negar acesso à tarefa (criada por um processo elevado, por
+/// exemplo por uma versão antiga do app), pergunta ao usuário, remove a tarefa uma vez como
+/// administrador e, com `recreate`, repete a operação sem elevação. A tarefa recriada pertence
+/// ao usuário e não volta a exigir administrador.
+fn fixing_legacy_task(
+    weak: &Weak<AppWindow>,
+    context: &Context,
+    task_name: &str,
+    recreate: bool,
+    operation: impl Fn() -> TaskResult,
+) -> TaskResult {
+    const ELEVATED_TIMEOUT: Duration = Duration::from_mins(1);
+    let result = operation();
+    if !result.access_denied {
+        return result;
+    }
+    let failed = |message: &str| TaskResult {
+        succeeded: false,
+        message: message.into(),
+        access_denied: true,
+    };
+    let Some(parameters) = elevated_delete_parameters(task_name) else {
+        return result;
+    };
+    if !context.dialogs.confirm(
+        weak,
+        "Permissão de administrador",
+        "A tarefa atual do Agendador de Tarefas foi criada como administrador e não pode ser \
+         alterada sem essa permissão. Deseja removê-la como administrador e recriá-la na sua \
+         conta? Depois disso, não será preciso permissão de administrador para alterá-la.",
+        "Continuar",
+    ) {
+        return failed("A tarefa não foi alterada: ela exige permissão de administrador.");
+    }
+    match run_as_admin(
+        &system32_path("schtasks.exe"),
+        &parameters,
+        &CancelToken::new(),
+        ELEVATED_TIMEOUT,
+    ) {
+        AdminRun::Exited(0) if recreate => operation(),
+        AdminRun::Exited(0) => TaskResult {
+            succeeded: true,
+            message: "Tarefa removida como administrador.".into(),
+            access_denied: false,
+        },
+        AdminRun::Declined => failed("A permissão de administrador não foi concedida."),
+        _ => failed("Não foi possível remover a tarefa como administrador."),
+    }
+}
+
 fn run_in_background(
     weak: &Weak<AppWindow>,
     context: &Arc<Context>,

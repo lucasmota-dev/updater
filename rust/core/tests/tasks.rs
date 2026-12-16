@@ -8,12 +8,18 @@ use updater_core::process::{
     CancelToken, ProcessExecutor, ProcessOutcome, ProcessRequest, ProcessResult,
 };
 use updater_core::storage::{DayOfWeek, ScheduleMode, SchedulePreferences};
-use updater_core::tasks::{STARTUP_TASK_NAME, TaskScheduler, UPDATE_TASK_NAME};
+use updater_core::tasks::{
+    STARTUP_TASK_NAME, TaskScheduler, UPDATE_TASK_NAME, elevated_delete_parameters,
+    startup_task_xml,
+};
 
 #[derive(Default)]
 struct FakeExecutor {
     requests: Mutex<Vec<ProcessRequest>>,
     exit_code: i32,
+    stderr: String,
+    /// Conteúdo do arquivo de `/XML`, lido enquanto ele existe (UTF-16 com BOM).
+    xml: Mutex<Option<String>>,
 }
 
 impl FakeExecutor {
@@ -31,10 +37,21 @@ impl FakeExecutor {
 impl ProcessExecutor for FakeExecutor {
     fn execute(&self, request: &ProcessRequest, _cancel: &CancelToken) -> ProcessResult {
         self.requests.lock().unwrap().push(request.clone());
+        if let Some(position) = request.args().iter().position(|arg| arg == "/XML") {
+            let bytes = std::fs::read(&request.args()[position + 1]).unwrap();
+            assert_eq!(&bytes[..2], [0xFF, 0xFE], "UTF-16 LE com BOM");
+            let units: Vec<u16> = bytes[2..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
+                .collect();
+            *self.xml.lock().unwrap() = Some(String::from_utf16(&units).unwrap());
+        }
         ProcessResult {
             outcome: ProcessOutcome::Exited(self.exit_code),
             stdout: "ok".into(),
-            stderr: String::new(),
+            stderr: self.stderr.clone(),
             duration: Duration::ZERO,
             output_complete: true,
         }
@@ -123,7 +140,7 @@ fn disable_and_remove_use_fixed_task() {
 }
 
 #[test]
-fn startup_task_uses_fixed_logon_action() {
+fn startup_task_imports_per_user_logon_xml() {
     let executor = FakeExecutor::default();
     let scheduler = TaskScheduler::new(&executor, r"C:\Apps\Atualizador.Windows.exe");
 
@@ -131,19 +148,68 @@ fn startup_task_uses_fixed_logon_action() {
 
     assert!(result.succeeded);
     let args = executor.last_args();
+    assert_eq!(args[0], "/Create");
     assert_eq!(after(&args, "/TN"), STARTUP_TASK_NAME);
-    assert_eq!(after(&args, "/SC"), "ONLOGON");
+    // Sem elevação, `/SC ONLOGON` é recusado; o XML limita o gatilho ao usuário atual.
+    assert!(!args.contains(&"/SC".to_owned()));
+    let xml = executor
+        .xml
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("XML lido durante a execução");
+    assert!(xml.contains("<LogonTrigger>"));
+    assert!(xml.contains("<RunLevel>LeastPrivilege</RunLevel>"));
+    assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
     // Ao iniciar com o Windows, o app abre só na bandeja.
-    assert_eq!(
-        after(&args, "/TR"),
-        r#""C:\Apps\Atualizador.Windows.exe" --minimized"#
-    );
+    assert!(xml.contains(r"<Command>C:\Apps\Atualizador.Windows.exe</Command>"));
+    assert!(xml.contains("<Arguments>--minimized</Arguments>"));
+    // O arquivo temporário é apagado depois da importação.
+    assert!(!std::path::Path::new(after(&args, "/XML")).exists());
 
     scheduler.set_startup_task(false);
     assert_eq!(
         executor.last_args(),
         ["/Delete", "/TN", STARTUP_TASK_NAME, "/F"]
     );
+}
+
+#[test]
+fn startup_xml_escapes_path_and_user() {
+    let xml = startup_task_xml(std::path::Path::new(r"C:\A&B <x>\app.exe"), "DOM\\o'neil");
+
+    assert!(xml.contains(r"<Command>C:\A&amp;B &lt;x&gt;\app.exe</Command>"));
+    assert!(xml.contains("<UserId>DOM\\o&apos;neil</UserId>"));
+}
+
+#[test]
+fn access_denied_is_flagged_in_supported_languages() {
+    for stderr in [
+        "ERROR: Access is denied.",
+        "ERRO: Acesso negado.",
+        "ERROR: Acceso denegado.",
+    ] {
+        let executor = FakeExecutor {
+            exit_code: 1,
+            stderr: stderr.into(),
+            ..FakeExecutor::default()
+        };
+
+        let result = TaskScheduler::new(&executor, APP).disable_update_task();
+
+        assert!(!result.succeeded, "{stderr}");
+        assert!(result.access_denied, "{stderr}");
+    }
+}
+
+#[test]
+fn elevated_delete_accepts_only_app_tasks() {
+    assert_eq!(
+        elevated_delete_parameters(UPDATE_TASK_NAME).as_deref(),
+        Some(r#"/Delete /TN "\Atualizador.Windows.AutoUpdate.v1" /F"#)
+    );
+    assert!(elevated_delete_parameters(STARTUP_TASK_NAME).is_some());
+    assert!(elevated_delete_parameters(r"\Microsoft\Windows\Defrag\ScheduledDefrag").is_none());
 }
 
 #[test]

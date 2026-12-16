@@ -10,7 +10,17 @@ publish.workspace = true
 [dependencies]
 # Slint é usado sob a licença Royalty-free 2.0: exige o widget AboutSlint na página Sobre.
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
-slint = "1.19"
+# Renderizador Skia em vez do FemtoVG padrão: texto com hinting e posicionamento subpixel, mais
+# nítido no Windows. As demais funcionalidades são as padrão do Slint.
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "backend-default",
+    "renderer-skia",
+    "renderer-software",
+    "accessibility",
+    "compat-1-2",
+    "system-tray",
+] }
 tray-icon = "0.28"
 updater-core = { path = "../core" }
 uuid = { version = "1.29", features = ["v4"] }

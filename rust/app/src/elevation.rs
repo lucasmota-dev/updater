@@ -143,69 +143,34 @@ pub fn run_elevated(
         operation.command()
     );
 
-    let verb = wide("runas");
-    let file = wide(winget.as_os_str());
-    let parameters = wide(&parameters);
-    // SAFETY: SHELLEXECUTEINFOW é uma struct C sem invariantes; zero é o valor inicial documentado.
-    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-    info.cbSize = u32::try_from(size_of::<SHELLEXECUTEINFOW>()).unwrap_or(0);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
-    info.lpParameters = parameters.as_ptr();
-    info.nShow = SW_HIDE;
-
-    // SAFETY: as strings terminadas em zero vivem até o fim da função; `info` é válido.
-    if unsafe { ShellExecuteExW(&raw mut info) } == 0 {
-        // SAFETY: lê o erro da chamada imediatamente anterior, na mesma thread.
-        return if unsafe { GetLastError() } == ERROR_CANCELLED {
-            OperationResult {
+    let code = match run_as_admin(winget, &parameters, cancel, ELEVATED_TIMEOUT) {
+        AdminRun::Exited(code) => code,
+        AdminRun::Declined => {
+            return OperationResult {
                 status: PackageStatus::Canceled,
                 message: "A permissão de administrador não foi concedida.".into(),
                 exit_code: None,
-            }
-        } else {
-            failed("Não foi possível iniciar o WinGet como administrador.")
-        };
-    }
-    let process = info.hProcess;
-    if process.is_null() {
-        return failed("Não foi possível iniciar o WinGet como administrador.");
-    }
-
-    let started = Instant::now();
-    let finished = loop {
-        // SAFETY: `process` é o handle devolvido por ShellExecuteExW, fechado só no fim.
-        if unsafe { WaitForSingleObject(process, 200) } != WAIT_TIMEOUT {
-            break true;
+            };
         }
-        if cancel.is_canceled() || started.elapsed() > ELEVATED_TIMEOUT {
-            break false;
+        AdminRun::NotStarted => {
+            return failed("Não foi possível iniciar o WinGet como administrador.");
         }
-    };
-    let mut code = 0_u32;
-    // SAFETY: handle válido; `code` recebe o código de saída.
-    let read = unsafe { GetExitCodeProcess(process, &raw mut code) } != 0;
-    // SAFETY: fecha o handle uma única vez.
-    unsafe { CloseHandle(process) };
-
-    if !finished {
         // O processo elevado não pode ser encerrado por um processo comum; só deixamos de esperar.
-        return if cancel.is_canceled() {
-            OperationResult {
+        AdminRun::Abandoned if cancel.is_canceled() => {
+            return OperationResult {
                 status: PackageStatus::Canceled,
                 message: "Deixamos de acompanhar a operação como administrador. O instalador pode continuar rodando."
                     .into(),
                 exit_code: None,
-            }
-        } else {
-            failed("A operação como administrador excedeu o tempo limite.")
-        };
-    }
-    if !read {
-        return failed("Não foi possível ler o resultado do WinGet como administrador.");
-    }
-    let code = code.cast_signed();
+            };
+        }
+        AdminRun::Abandoned => {
+            return failed("A operação como administrador excedeu o tempo limite.");
+        }
+        AdminRun::ExitCodeUnknown => {
+            return failed("Não foi possível ler o resultado do WinGet como administrador.");
+        }
+    };
     if code == 0 {
         return OperationResult {
             status: PackageStatus::Succeeded,
@@ -228,6 +193,78 @@ pub fn run_elevated(
             exit_code: Some(code),
         },
     )
+}
+
+/// Resultado de um programa executado como administrador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminRun {
+    /// O programa terminou com este código.
+    Exited(i32),
+    /// O usuário recusou o aviso do UAC.
+    Declined,
+    /// O Windows não iniciou o programa.
+    NotStarted,
+    /// Deixamos de esperar (cancelamento ou tempo limite). O programa pode continuar rodando.
+    Abandoned,
+    /// O programa terminou, mas o código de saída não pôde ser lido.
+    ExitCodeUnknown,
+}
+
+/// Executa `program` com o aviso do UAC (`runas`), sem janela, e espera o fim. `parameters` vai
+/// em uma linha só: quem chama garante que ela não contém texto do usuário.
+pub fn run_as_admin(
+    program: &Path,
+    parameters: &str,
+    cancel: &CancelToken,
+    timeout: Duration,
+) -> AdminRun {
+    let verb = wide("runas");
+    let file = wide(program.as_os_str());
+    let parameters = wide(parameters);
+    // SAFETY: SHELLEXECUTEINFOW é uma struct C sem invariantes; zero é o valor inicial documentado.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(size_of::<SHELLEXECUTEINFOW>()).unwrap_or(0);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = parameters.as_ptr();
+    info.nShow = SW_HIDE;
+
+    // SAFETY: as strings terminadas em zero vivem até o fim da função; `info` é válido.
+    if unsafe { ShellExecuteExW(&raw mut info) } == 0 {
+        // SAFETY: lê o erro da chamada imediatamente anterior, na mesma thread.
+        return if unsafe { GetLastError() } == ERROR_CANCELLED {
+            AdminRun::Declined
+        } else {
+            AdminRun::NotStarted
+        };
+    }
+    let process = info.hProcess;
+    if process.is_null() {
+        return AdminRun::NotStarted;
+    }
+
+    let started = Instant::now();
+    let finished = loop {
+        // SAFETY: `process` é o handle devolvido por ShellExecuteExW, fechado só no fim.
+        if unsafe { WaitForSingleObject(process, 200) } != WAIT_TIMEOUT {
+            break true;
+        }
+        if cancel.is_canceled() || started.elapsed() > timeout {
+            break false;
+        }
+    };
+    let mut code = 0_u32;
+    // SAFETY: handle válido; `code` recebe o código de saída.
+    let read = unsafe { GetExitCodeProcess(process, &raw mut code) } != 0;
+    // SAFETY: fecha o handle uma única vez.
+    unsafe { CloseHandle(process) };
+
+    match (finished, read) {
+        (false, _) => AdminRun::Abandoned,
+        (true, false) => AdminRun::ExitCodeUnknown,
+        (true, true) => AdminRun::Exited(code.cast_signed()),
+    }
 }
 
 /// Texto UTF-16 terminado em zero, para a API do Windows.

@@ -8,9 +8,19 @@
 //! As duas rodam com a conta do usuário, sem elevação (`/RL LIMITED`), só com o usuário
 //! conectado (`/IT`). Nenhum texto do usuário entra na ação. Os nomes não podem mudar: as tarefas
 //! criadas pelo app .NET usam os mesmos.
+//!
+//! A tarefa de inicialização é importada de um XML (`/XML`): sem elevação, o `schtasks` recusa
+//! `/SC ONLOGON` (o gatilho valeria para todos os usuários). No XML, o gatilho de logon vale só
+//! para o usuário atual, e isso não exige administrador.
+//!
+//! Tarefas criadas por um processo elevado ficam só com leitura para o usuário; o `schtasks`
+//! responde "acesso negado" ao alterá-las. [`TaskResult::access_denied`] avisa a interface, que
+//! pode removê-las uma vez como administrador ([`elevated_delete_parameters`]) e recriá-las.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use uuid::Uuid;
 
 use crate::process::{CancelToken, ProcessExecutor, ProcessOutcome, ProcessRequest, system32_path};
 use crate::storage::{DayOfWeek, ScheduleMode, SchedulePreferences};
@@ -26,6 +36,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 pub struct TaskResult {
     pub succeeded: bool,
     pub message: String,
+    /// O Windows negou acesso à tarefa: em geral, ela foi criada por um processo elevado.
+    pub access_denied: bool,
 }
 
 impl TaskResult {
@@ -33,8 +45,26 @@ impl TaskResult {
         Self {
             succeeded: false,
             message: message.into(),
+            access_denied: false,
         }
     }
+}
+
+/// Parâmetros de `schtasks.exe` para remover `task_name` como administrador (uma linha só, para
+/// o `runas`). Aceita só os nomes fixos das tarefas do app.
+#[must_use]
+pub fn elevated_delete_parameters(task_name: &str) -> Option<String> {
+    [UPDATE_TASK_NAME, STARTUP_TASK_NAME]
+        .contains(&task_name)
+        .then(|| format!("/Delete /TN \"{task_name}\" /F"))
+}
+
+/// Mensagens de "acesso negado" do `schtasks` em inglês, português e espanhol.
+fn is_access_denied(stderr: &str) -> bool {
+    let text = stderr.to_lowercase();
+    ["access is denied", "acesso negado", "acceso denegado"]
+        .iter()
+        .any(|message| text.contains(message))
 }
 
 pub struct TaskScheduler<E> {
@@ -112,26 +142,33 @@ impl<E: ProcessExecutor> TaskScheduler<E> {
         if !enabled {
             return self.run(&["/Delete", "/TN", STARTUP_TASK_NAME, "/F"], OK, FAILED);
         }
-        let Some(action) = self.action(MINIMIZED_ARGUMENT) else {
+        if self.action(MINIMIZED_ARGUMENT).is_none() {
             return TaskResult::failed("O caminho do aplicativo não é válido para inicialização.");
+        }
+        let Some(user) = current_user() else {
+            return TaskResult::failed("Não foi possível identificar o usuário do Windows.");
         };
-        self.run(
-            &[
-                "/Create",
-                "/TN",
-                STARTUP_TASK_NAME,
-                "/TR",
-                &action,
-                "/SC",
-                "ONLOGON",
-                "/IT",
-                "/RL",
-                "LIMITED",
-                "/F",
-            ],
+        let xml = startup_task_xml(&self.application, &user);
+        let file = std::env::temp_dir().join(format!("app-updater-startup-{}.xml", Uuid::new_v4()));
+        // O `schtasks` lê o XML em UTF-16 com BOM.
+        let bytes: Vec<u8> = std::iter::once(0xFEFF_u16)
+            .chain(xml.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        if std::fs::write(&file, bytes).is_err() {
+            return TaskResult::failed(FAILED);
+        }
+        let Some(path) = file.to_str() else {
+            let _ = std::fs::remove_file(&file);
+            return TaskResult::failed(FAILED);
+        };
+        let result = self.run(
+            &["/Create", "/TN", STARTUP_TASK_NAME, "/XML", path, "/F"],
             OK,
             FAILED,
-        )
+        );
+        let _ = std::fs::remove_file(&file);
+        result
     }
 
     /// Ação da tarefa: `"<caminho absoluto>" <argumento>`. O caminho vai entre aspas (pode ter
@@ -149,12 +186,17 @@ impl<E: ProcessExecutor> TaskScheduler<E> {
                 Ok(request) => request,
                 Err(error) => return TaskResult::failed(error.to_string()),
             };
-        match self.executor.execute(&request, &CancelToken::new()).outcome {
+        let result = self.executor.execute(&request, &CancelToken::new());
+        match result.outcome {
             ProcessOutcome::Exited(0) => TaskResult {
                 succeeded: true,
                 message: ok.into(),
+                access_denied: false,
             },
-            ProcessOutcome::Exited(_) => TaskResult::failed(refused),
+            ProcessOutcome::Exited(_) => TaskResult {
+                access_denied: is_access_denied(&result.stderr),
+                ..TaskResult::failed(refused)
+            },
             ProcessOutcome::NotStarted(message) | ProcessOutcome::WaitFailed(message) => {
                 TaskResult::failed(message)
             }
@@ -168,6 +210,68 @@ impl<E: ProcessExecutor> TaskScheduler<E> {
     pub fn application(&self) -> &Path {
         &self.application
     }
+}
+
+/// `DOMÍNIO\usuário` da sessão atual, para o gatilho de logon valer só para ele.
+fn current_user() -> Option<String> {
+    let name = std::env::var("USERNAME")
+        .ok()
+        .filter(|name| !name.is_empty())?;
+    Some(match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{name}"),
+        _ => name,
+    })
+}
+
+/// Definição da tarefa "Iniciar com o Windows": logon de `user`, conta do usuário sem elevação,
+/// sem limite de tempo (o app fica na bandeja) e sem restrição de bateria.
+#[must_use]
+pub fn startup_task_xml(application: &Path, user: &str) -> String {
+    let command = escape_xml(&application.to_string_lossy());
+    let user = escape_xml(user);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Abre o App Updater na área de notificação ao entrar no Windows.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{user}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{command}</Command>
+      <Arguments>{MINIMIZED_ARGUMENT}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    )
+}
+
+fn escape_xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 fn schtasks_day(day: DayOfWeek) -> &'static str {
