@@ -1,0 +1,248 @@
+import { CheckBox, ListView, ProgressIndicator } from "std-widgets.slint";
+import { Tokens } from "../tokens.slint";
+import { UpdatesState } from "../state.slint";
+import { ButtonKind, Card, Footnote, Headline, HigButton, PackageIconView, PageHeader, Separator, StatusPanel } from "../components.slint";
+
+// Larguras das colunas, iguais no cabeçalho e nas linhas.
+global Columns {
+    out property <length> check: 34px;
+    out property <float> app: 2;
+    out property <float> installed: 1.1;
+    out property <float> available: 1.1;
+    out property <float> state: 1.4;
+}
+
+component ColumnText inherits Text {
+    font-size: Tokens.font-body;
+    color: Tokens.label;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component ColumnCaption inherits Text {
+    font-size: Tokens.font-footnote;
+    color: Tokens.label-secondary;
+    overflow: elide;
+}
+
+export component UpdatesPage {
+    VerticalLayout {
+        spacing: Tokens.space-3;
+
+        PageHeader {
+            title: "Atualizações";
+            description: "Veja quais aplicativos instalados têm uma versão mais nova disponível.";
+
+            HigButton {
+                text: "Buscar atualizações";
+                kind: ButtonKind.filled;
+                tooltip: "Consultar o WinGet e listar os aplicativos com atualização disponível.";
+                enabled: !UpdatesState.busy;
+                clicked => {
+                    UpdatesState.refresh();
+                }
+            }
+        }
+
+        StatusPanel {
+            text: UpdatesState.status;
+            error: UpdatesState.error;
+
+            if UpdatesState.current-package != "": Footnote {
+                text: UpdatesState.current-package;
+            }
+
+            if UpdatesState.busy: ProgressIndicator {
+                height: 4px;
+                indeterminate: UpdatesState.loading;
+                progress: UpdatesState.progress;
+            }
+        }
+
+        Card {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                // Cabeçalho da lista.
+                HorizontalLayout {
+                    padding-left: Tokens.space-4;
+                    padding-right: Tokens.space-4;
+                    padding-top: 10px;
+                    padding-bottom: 6px;
+                    spacing: Tokens.space-2;
+
+                    CheckBox {
+                        width: Columns.check;
+                        checked: UpdatesState.selected-count > 0 && UpdatesState.selected-count == UpdatesState.rows.length;
+                        enabled: !UpdatesState.busy && UpdatesState.rows.length > 0;
+                        accessible-label: "Marcar ou desmarcar todos";
+                        toggled => {
+                            UpdatesState.select-all(self.checked);
+                        }
+                    }
+
+                    ColumnCaption {
+                        horizontal-stretch: Columns.app;
+                        text: "Aplicativo";
+                    }
+
+                    ColumnCaption {
+                        horizontal-stretch: Columns.installed;
+                        text: "Instalada";
+                    }
+
+                    ColumnCaption {
+                        horizontal-stretch: Columns.available;
+                        text: "Disponível";
+                    }
+
+                    ColumnCaption {
+                        horizontal-stretch: Columns.state;
+                        text: "Estado";
+                    }
+                }
+
+                Separator { }
+
+                if UpdatesState.rows.length == 0: Rectangle {
+                    vertical-stretch: 1;
+
+                    Footnote {
+                        width: parent.width - 48px;
+                        text: UpdatesState.loading ? "Consultando o WinGet…" : UpdatesState.empty-text;
+                        font-size: Tokens.font-body;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                if UpdatesState.rows.length > 0: ListView {
+                    vertical-stretch: 1;
+                    accessible-label: "Lista de atualizações";
+
+                    for row[index] in UpdatesState.rows: Rectangle {
+                        height: 52px;
+
+                        HorizontalLayout {
+                            padding-left: Tokens.space-4;
+                            padding-right: Tokens.space-4;
+                            spacing: Tokens.space-2;
+
+                            CheckBox {
+                                width: Columns.check;
+                                checked: row.selected;
+                                enabled: !UpdatesState.busy;
+                                accessible-label: row.name;
+                                toggled => {
+                                    row.selected = self.checked;
+                                    UpdatesState.selection-changed();
+                                }
+                            }
+
+                            HorizontalLayout {
+                                horizontal-stretch: Columns.app;
+                                spacing: 10px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    PackageIconView {
+                                        icon: row.icon;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Headline {
+                                        text: row.name;
+                                    }
+
+                                    Footnote {
+                                        text: row.id;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            ColumnText {
+                                horizontal-stretch: Columns.installed;
+                                text: row.installed;
+                            }
+
+                            ColumnText {
+                                horizontal-stretch: Columns.available;
+                                text: row.available;
+                            }
+
+                            ColumnText {
+                                horizontal-stretch: Columns.state;
+                                text: row.status;
+                                font-size: Tokens.font-footnote;
+                                color: Tokens.label-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if index < UpdatesState.rows.length - 1: Rectangle {
+                            x: Tokens.space-4;
+                            y: parent.height - 1px;
+                            width: parent.width - 2 * Tokens.space-4;
+                            height: 1px;
+                            background: Tokens.separator;
+                        }
+                    }
+                }
+
+                // Rodapé com as ações sobre a lista.
+                Rectangle {
+                    background: Tokens.surface-sunken.transparentize(0.5);
+
+                    HorizontalLayout {
+                        padding: Tokens.space-3;
+                        spacing: Tokens.space-2;
+
+                        HigButton {
+                            text: "Excluir da atualização";
+                            tooltip: "Não oferecer mais atualizações para os aplicativos selecionados. Desfaça em Configurações.";
+                            enabled: UpdatesState.selected-count > 0 && !UpdatesState.busy;
+                            clicked => {
+                                UpdatesState.exclude-selected();
+                            }
+                        }
+
+                        HigButton {
+                            text: "Cancelar";
+                            tooltip: "Cancelar o processo atual. O instalador externo pode não reverter alterações.";
+                            enabled: UpdatesState.updating;
+                            clicked => {
+                                UpdatesState.cancel();
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+
+                        HigButton {
+                            text: "Atualizar todos";
+                            tooltip: "Atualizar todos os aplicativos da lista, um de cada vez.";
+                            enabled: UpdatesState.rows.length > 0 && !UpdatesState.busy;
+                            clicked => {
+                                UpdatesState.update-all();
+                            }
+                        }
+
+                        HigButton {
+                            text: "Atualizar selecionados (" + UpdatesState.selected-count + ")";
+                            kind: ButtonKind.filled;
+                            tooltip: "Atualizar só os aplicativos marcados.";
+                            enabled: UpdatesState.selected-count > 0 && !UpdatesState.busy;
+                            clicked => {
+                                UpdatesState.update-selected();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

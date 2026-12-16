@@ -1,0 +1,294 @@
+import { CheckBox, LineEdit, ListView, ProgressIndicator } from "std-widgets.slint";
+import { Tokens } from "../tokens.slint";
+import { InstallState, QueueState } from "../state.slint";
+import { ButtonKind, Card, Footnote, Headline, HigButton, PackageIconView, PageHeader, Separator, StatusPanel } from "../components.slint";
+
+component ColumnCaption inherits Text {
+    font-size: Tokens.font-footnote;
+    color: Tokens.label-secondary;
+    overflow: elide;
+}
+
+component SearchResults inherits Card {
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Tokens.space-3;
+            spacing: Tokens.space-2;
+
+            LineEdit {
+                placeholder-text: "Filtrar por nome, ID ou publicador";
+                text <=> InstallState.filter;
+                accessible-label: "Filtrar os resultados por nome, ID ou publicador";
+                edited => {
+                    InstallState.filter-changed();
+                }
+            }
+
+            HigButton {
+                text: "Adicionar à fila (" + InstallState.selected-count + ")";
+                kind: ButtonKind.filled;
+                tooltip: "Adicionar os aplicativos marcados à fila. Eles são instalados um de cada vez.";
+                enabled: InstallState.selected-count > 0;
+                clicked => {
+                    InstallState.add-selected();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Tokens.space-4;
+            padding-right: Tokens.space-4;
+            padding-bottom: 6px;
+            spacing: Tokens.space-2;
+
+            CheckBox {
+                width: 34px;
+                checked: InstallState.selected-count > 0 && InstallState.selected-count == InstallState.visible-count;
+                enabled: InstallState.visible-count > 0;
+                accessible-label: "Marcar ou desmarcar todos";
+                toggled => {
+                    InstallState.select-all(self.checked);
+                }
+            }
+
+            ColumnCaption {
+                horizontal-stretch: 2;
+                text: "Aplicativo e publicador";
+            }
+
+            ColumnCaption {
+                horizontal-stretch: 1.6;
+                text: "Identificador (ID)";
+            }
+
+            ColumnCaption {
+                horizontal-stretch: 0.8;
+                text: "Versão";
+            }
+
+            ColumnCaption {
+                horizontal-stretch: 1.2;
+                text: "Situação";
+            }
+        }
+
+        Separator { }
+
+        if InstallState.visible-count == 0: Rectangle {
+            vertical-stretch: 1;
+
+            Footnote {
+                width: parent.width - 48px;
+                text: InstallState.searching ? "Pesquisando…" : "Nenhum resultado para mostrar. Pesquise um aplicativo pelo nome ou ID.";
+                font-size: Tokens.font-body;
+                horizontal-alignment: center;
+            }
+        }
+
+        if InstallState.visible-count > 0: ListView {
+            vertical-stretch: 1;
+            accessible-label: "Resultados da pesquisa";
+
+            for row in InstallState.results: Rectangle {
+                height: row.hidden ? 0px : 52px;
+                visible: !row.hidden;
+
+                HorizontalLayout {
+                    padding-left: Tokens.space-4;
+                    padding-right: Tokens.space-4;
+                    spacing: Tokens.space-2;
+
+                    CheckBox {
+                        width: 34px;
+                        checked: row.selected;
+                        accessible-label: row.name;
+                        toggled => {
+                            row.selected = self.checked;
+                            InstallState.selection-changed();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        horizontal-stretch: 2;
+                        spacing: 10px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            PackageIconView {
+                                icon: row.icon;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Headline {
+                                text: row.name;
+                            }
+
+                            Footnote {
+                                text: row.publisher + (row.match-text != "" ? " · " + row.match-text : "");
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1.6;
+                        text: row.id;
+                        font-size: Tokens.font-body;
+                        color: Tokens.label;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        horizontal-stretch: 0.8;
+                        text: row.version;
+                        font-size: Tokens.font-body;
+                        color: Tokens.label;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1.2;
+                        text: row.status;
+                        font-size: Tokens.font-footnote;
+                        color: Tokens.label-secondary;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component InstallQueue inherits Card {
+    VerticalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-2;
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+
+            VerticalLayout {
+                alignment: center;
+                Headline {
+                    text: "Fila de instalação";
+                }
+
+                Footnote {
+                    text: InstallState.queue-summary;
+                }
+            }
+
+            HigButton {
+                text: "Cancelar atual";
+                tooltip: "Cancelar só a instalação em andamento; a fila continua com o próximo. O instalador externo pode não reverter alterações.";
+                enabled: InstallState.installing;
+                clicked => {
+                    InstallState.cancel-current();
+                }
+            }
+
+            HigButton {
+                text: "Limpar concluídos";
+                enabled: InstallState.has-finished;
+                clicked => {
+                    InstallState.clear-finished();
+                }
+            }
+        }
+
+        ProgressIndicator {
+            height: 4px;
+            progress: InstallState.queue-progress;
+        }
+
+        for item[index] in InstallState.queue: HorizontalLayout {
+            spacing: 10px;
+            height: 40px;
+
+            VerticalLayout {
+                alignment: center;
+                PackageIconView {
+                    icon: item.icon;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Headline {
+                    text: item.name;
+                }
+
+                Footnote {
+                    text: item.status;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    color: item.state == QueueState.running ? Tokens.accent-text : Tokens.label-secondary;
+                }
+            }
+
+            if item.state == QueueState.pending: HigButton {
+                text: "Remover";
+                kind: ButtonKind.plain;
+                tooltip: "Remover da fila";
+                clicked => {
+                    InstallState.remove-from-queue(index);
+                }
+            }
+        }
+    }
+}
+
+export component InstallPage {
+    VerticalLayout {
+        spacing: Tokens.space-3;
+
+        PageHeader {
+            title: "Instalar";
+            description: "Pesquise aplicativos do catálogo do WinGet e adicione-os à fila de instalação.";
+        }
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+
+            LineEdit {
+                placeholder-text: "Nome ou ID do aplicativo";
+                text <=> InstallState.query;
+                accessible-label: "Pesquisar no catálogo do WinGet";
+                accepted => {
+                    InstallState.search();
+                }
+            }
+
+            HigButton {
+                text: "Pesquisar";
+                kind: ButtonKind.filled;
+                enabled: !InstallState.searching && InstallState.query != "";
+                clicked => {
+                    InstallState.search();
+                }
+            }
+        }
+
+        StatusPanel {
+            text: InstallState.status;
+            error: InstallState.error;
+
+            if InstallState.searching: ProgressIndicator {
+                height: 4px;
+                indeterminate: true;
+            }
+        }
+
+        SearchResults {
+            vertical-stretch: 1;
+        }
+
+        if InstallState.queue.length > 0: InstallQueue { }
+    }
+}

@@ -6,7 +6,7 @@ on:
     branches:
       - main
   schedule:
-    # Toda segunda-feira, 09:00 UTC: detecta quebras causadas por SDK, runner ou dependências.
+    # Toda segunda-feira, 09:00 UTC: detecta quebras causadas por toolchain, runner ou dependências.
     - cron: '0 9 * * 1'
   workflow_dispatch:
 
@@ -18,33 +18,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # O workflow Release exige este job verde (check "build-and-test"). Não renomear.
   build-and-test:
     runs-on: windows-latest
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v7
-
-      - name: Configurar .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          dotnet-version: '10.0.x'
+          persist-credentials: false
 
-      - name: Restaurar dependências
+      - name: Instalar o Rust
         shell: pwsh
-        run: dotnet restore Atualizador.Windows.slnx
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
 
-      - name: Compilar
+      - name: Conferir a formatação
         shell: pwsh
-        run: dotnet build Atualizador.Windows.slnx --configuration Release --no-restore
+        working-directory: rust
+        run: cargo fmt --all --check
+
+      - name: Executar o Clippy
+        shell: pwsh
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Executar testes
         shell: pwsh
-        run: dotnet test tests/Atualizador.Windows.Tests/Atualizador.Windows.Tests.csproj --configuration Release --no-build
+        working-directory: rust
+        run: cargo test --workspace --locked
 
       - name: Testar abertura do aplicativo
         shell: pwsh
-        run: ./tools/Test-AppStartup.ps1 -ExePath src/Atualizador.Windows/bin/Release/net10.0-windows/Atualizador.Windows.exe
+        run: ./tools/Test-AppStartup.ps1 -ExePath rust/target/debug/app-updater.exe
 
       - name: Testar cálculo de versão
         shell: pwsh
@@ -59,3 +66,24 @@ jobs:
             $actual = & ./tools/Get-NextVersion.ps1 -Date $case.Date -ExistingTags $case.Tags
             if ($actual -ne $case.Expected) { throw "Esperado $($case.Expected), obtido $actual." }
           }
+
+  # App .NET anterior. Continua compilando até a etapa R11 da migração (remoção do código .NET).
+  dotnet-legacy:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compilar e testar
+        shell: pwsh
+        run: |
+          dotnet build Atualizador.Windows.slnx --configuration Release
+          dotnet test tests/Atualizador.Windows.Tests/Atualizador.Windows.Tests.csproj --configuration Release --no-build

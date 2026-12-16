@@ -1,0 +1,154 @@
+import { AboutSlint, ScrollView, Switch } from "std-widgets.slint";
+import { Tokens } from "../tokens.slint";
+import { AboutState, Shell } from "../state.slint";
+import { ButtonKind, Body, Footnote, Headline, HigButton, PageHeader, SettingRow, SettingsGroup } from "../components.slint";
+
+component LinkButton inherits HigButton {
+    in property <string> key;
+    kind: ButtonKind.plain;
+    clicked => {
+        AboutState.open-link(root.key);
+    }
+}
+
+export component AboutPage {
+    ScrollView {
+        VerticalLayout {
+            spacing: Tokens.space-5;
+            padding-right: Tokens.space-3;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                Image {
+                    width: 48px;
+                    height: 48px;
+                    source: @image-url("../../../../assets/icons/updater-128.png");
+                    accessible-role: none;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    PageHeader {
+                        title: "App Updater";
+                        description: Shell.version-text;
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "O que é";
+                Body {
+                    text: "O App Updater mantém os aplicativos instalados atualizados pelo WinGet. Você vê o que tem versão nova, escolhe o que atualizar e acompanha o progresso, sem abrir o terminal.";
+                }
+            }
+
+            SettingsGroup {
+                title: "Como funciona";
+                Body {
+                    text: "• Atualizações: consulta o WinGet, o gerenciador de pacotes oficial do Windows, e atualiza cada aplicativo pelo ID exato, um de cada vez.";
+                }
+
+                Body {
+                    text: "• Instalar: pesquisa o catálogo do WinGet, mesmo com o nome digitado de forma aproximada, e instala os aplicativos escolhidos.";
+                }
+
+                Body {
+                    text: "• Agendamento e exclusões: atualiza sozinho no horário escolhido e nunca mexe nos aplicativos que você excluiu.";
+                }
+
+                Body {
+                    text: "• Segurança: o app roda sem permissão de administrador, não executa comandos digitados e guarda o histórico só neste computador.";
+                }
+            }
+
+            SettingsGroup {
+                title: "Por que foi criado";
+                Body {
+                    text: "O App Updater nasceu de um script de manutenção que atualizava todos os programas de uma vez. A ideia foi transformar esse script em um aplicativo seguro e fácil de usar, com controle sobre o que é atualizado, histórico e agendamento, para que qualquer pessoa consiga manter o computador em dia.";
+                }
+            }
+
+            SettingsGroup {
+                title: "Criador";
+                SettingRow {
+                    label: "Lucas Mota";
+                    description: "Desenvolvedor do App Updater";
+                    LinkButton {
+                        text: "Perfil no GitHub";
+                        key: "author";
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "Atualização do App Updater";
+
+                SettingRow {
+                    label: AboutState.update-status;
+                    HigButton {
+                        text: "Buscar nova versão";
+                        tooltip: "Procurar uma versão mais nova do App Updater no GitHub e instalá-la.";
+                        enabled: AboutState.is-release && !AboutState.checking;
+                        clicked => {
+                            AboutState.check-now();
+                        }
+                    }
+                }
+
+                SettingRow {
+                    label: "Procurar nova versão ao abrir o aplicativo";
+                    description: "Consulta só a página de releases no GitHub. Nenhum dado pessoal é enviado.";
+                    Switch {
+                        checked <=> AboutState.check-on-startup;
+                        accessible-label: "Procurar nova versão ao abrir o aplicativo";
+                        toggled => {
+                            AboutState.check-on-startup-changed(self.checked);
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "Links";
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-1;
+
+                    LinkButton {
+                        text: "Código-fonte";
+                        key: "repository";
+                    }
+
+                    LinkButton {
+                        text: "Versões";
+                        key: "releases";
+                    }
+
+                    LinkButton {
+                        text: "Relatar um problema";
+                        key: "issues";
+                    }
+
+                    LinkButton {
+                        text: "Privacidade";
+                        key: "privacy";
+                    }
+
+                    LinkButton {
+                        text: "Licença MIT";
+                        key: "license";
+                    }
+                }
+            }
+
+            // Exigido pela licença Royalty-free 2.0 do Slint.
+            SettingsGroup {
+                title: "Feito com Slint";
+                AboutSlint { }
+            }
+        }
+    }
+}

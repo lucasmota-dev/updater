@@ -1,0 +1,193 @@
+import { ComboBox, ScrollView, Switch } from "std-widgets.slint";
+import { Tokens } from "../tokens.slint";
+import { SettingsState, Shell, ThemeChoice } from "../state.slint";
+import { ButtonKind, Body, Footnote, HigButton, PageHeader, Segment, Separator, SettingRow, SettingsGroup } from "../components.slint";
+
+component ThemeSelector inherits Rectangle {
+    horizontal-stretch: 0;
+    border-radius: Tokens.radius-sm;
+    background: Tokens.surface-sunken;
+    accessible-role: groupbox;
+    accessible-label: "Tema";
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+
+        for option in [
+            { theme: ThemeChoice.system, text: "Sistema" },
+            { theme: ThemeChoice.light, text: "Claro" },
+            { theme: ThemeChoice.dark, text: "Escuro" },
+        ]: Segment {
+            text: option.text;
+            selected: Shell.theme == option.theme;
+            clicked => {
+                Shell.theme = option.theme;
+                Shell.theme-changed(option.theme);
+            }
+        }
+    }
+}
+
+export component SettingsPage {
+    ScrollView {
+        VerticalLayout {
+            spacing: Tokens.space-5;
+            padding-right: Tokens.space-3;
+            alignment: start;
+
+            PageHeader {
+                title: "Configurações";
+                description: "Aparência, agendamento, inicialização e aplicativos excluídos.";
+            }
+
+            SettingsGroup {
+                title: "Aparência";
+
+                SettingRow {
+                    label: "Tema";
+                    description: "Claro, escuro ou igual ao Windows.";
+                    ThemeSelector { }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    HigButton {
+                        text: "Restaurar aparência padrão";
+                        clicked => {
+                            SettingsState.restore-appearance();
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "Agendamento";
+
+                SettingRow {
+                    label: "Frequência";
+                    ComboBox {
+                        model: ["Desligado", "A cada intervalo de horas", "Diário", "Semanal"];
+                        current-index <=> SettingsState.schedule-mode;
+                        accessible-label: "Frequência";
+                    }
+                }
+
+                if SettingsState.schedule-mode == 1: SettingRow {
+                    label: "Intervalo";
+                    description: "Para a frequência por intervalo de horas.";
+                    ComboBox {
+                        model: ["1 hora", "2 horas", "4 horas", "6 horas", "12 horas", "24 horas", "48 horas", "72 horas", "168 horas"];
+                        current-index <=> SettingsState.schedule-interval;
+                        accessible-label: "Intervalo";
+                    }
+                }
+
+                if SettingsState.schedule-mode == 3: SettingRow {
+                    label: "Dia da semana";
+                    description: "Para a frequência semanal.";
+                    ComboBox {
+                        model: ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+                        current-index <=> SettingsState.schedule-day;
+                        accessible-label: "Dia da semana";
+                    }
+                }
+
+                SettingRow {
+                    label: "O que atualizar";
+                    ComboBox {
+                        model: ["Todos os elegíveis", "Só os marcados em Atualizações"];
+                        current-index <=> SettingsState.schedule-scope;
+                        accessible-label: "O que atualizar";
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Footnote {
+                        text: SettingsState.schedule-status != "" ? SettingsState.schedule-status : "Usa a sua conta e só executa o próprio App Updater.";
+                        vertical-alignment: center;
+                    }
+
+                    HigButton {
+                        text: "Remover";
+                        clicked => {
+                            SettingsState.remove-schedule();
+                        }
+                    }
+
+                    HigButton {
+                        text: "Desativar";
+                        enabled: SettingsState.schedule-mode != 0;
+                        clicked => {
+                            SettingsState.disable-schedule();
+                        }
+                    }
+
+                    HigButton {
+                        text: "Salvar agendamento";
+                        kind: ButtonKind.filled;
+                        clicked => {
+                            SettingsState.save-schedule();
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "Inicialização e bandeja";
+
+                SettingRow {
+                    label: "Iniciar com o Windows";
+                    description: SettingsState.startup-status != "" ? SettingsState.startup-status : "Abre minimizado na área de notificação, sem mostrar a janela.";
+                    Switch {
+                        checked <=> SettingsState.start-with-windows;
+                        accessible-label: "Iniciar com o Windows";
+                        toggled => {
+                            SettingsState.start-with-windows-changed(self.checked);
+                        }
+                    }
+                }
+
+                Separator { }
+
+                SettingRow {
+                    label: "Minimizar para a bandeja ao fechar";
+                    description: SettingsState.tray-status != "" ? SettingsState.tray-status : "Fechar a janela só esconde o app. Use Sair no menu da bandeja para encerrar.";
+                    Switch {
+                        checked <=> SettingsState.minimize-to-tray;
+                        accessible-label: "Minimizar para a bandeja ao fechar";
+                        toggled => {
+                            SettingsState.minimize-to-tray-changed(self.checked);
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup {
+                title: "Aplicativos excluídos da atualização";
+
+                Footnote {
+                    text: "Não recebem atualizações, nem manuais nem agendadas.";
+                }
+
+                if SettingsState.excluded.length == 0: Body {
+                    text: "Nenhum aplicativo excluído.";
+                    color: Tokens.label-secondary;
+                }
+
+                for item[index] in SettingsState.excluded: SettingRow {
+                    label: item.name;
+                    description: item.id + " · " + item.source;
+                    HigButton {
+                        text: "Remover exclusão";
+                        clicked => {
+                            SettingsState.remove-excluded(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

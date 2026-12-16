@@ -1,0 +1,246 @@
+import { Palette } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import {
+    AboutState, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState, InstallState, Notice,
+    NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow, SettingsState, Shell,
+    ThemeChoice, UpdateRow, UpdatesState
+} from "state.slint";
+import { ButtonKind, Body, Footnote, Headline, HigButton, NavItem } from "components.slint";
+import { UpdatesPage } from "pages/updates.slint";
+import { InstallPage } from "pages/install.slint";
+import { HistoryPage } from "pages/history.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { AboutPage } from "pages/about.slint";
+
+export {
+    AboutState, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState, InstallState, Notice,
+    NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow, SettingsState, Shell,
+    ThemeChoice, UpdateRow, UpdatesState
+}
+
+// Faixa de aviso no topo (resultado de operações, nova versão etc.).
+component NoticeBanner inherits Rectangle {
+    border-radius: Tokens.radius-md;
+    background: Shell.notice.kind == NoticeKind.error ? Tokens.danger.transparentize(0.85)
+        : Shell.notice.kind == NoticeKind.success ? Tokens.success.transparentize(0.85)
+        : Tokens.accent-tint;
+    accessible-role: AccessibleRole.text;
+    accessible-label: Shell.notice.title + ". " + Shell.notice.message;
+
+    HorizontalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-3;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+
+            Headline {
+                text: Shell.notice.title;
+                color: Shell.notice.kind == NoticeKind.error ? Tokens.danger
+                    : Shell.notice.kind == NoticeKind.success ? Tokens.success
+                    : Tokens.label;
+            }
+
+            Body {
+                text: Shell.notice.message;
+            }
+        }
+
+        if Shell.notice.action-label != "": HigButton {
+            text: Shell.notice.action-label;
+            clicked => {
+                Shell.notice-action();
+            }
+        }
+
+        HigButton {
+            text: "Fechar";
+            kind: ButtonKind.plain;
+            clicked => {
+                Shell.notice-dismissed();
+            }
+        }
+    }
+}
+
+// Diálogo de confirmação no visual do app, sobre um fundo escurecido.
+component ConfirmDialog inherits Rectangle {
+    background: Tokens.overlay;
+
+    // Bloqueia cliques na janela por trás.
+    TouchArea { }
+
+    Rectangle {
+        width: min(460px, parent.width - 48px);
+        height: dialog-layout.preferred-height;
+        background: Tokens.surface-raised;
+        border-radius: Tokens.radius-md;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #0000004d;
+        accessible-role: groupbox;
+        accessible-label: Shell.dialog-title;
+
+        dialog-layout := VerticalLayout {
+            padding: Tokens.space-5;
+            spacing: Tokens.space-3;
+
+            Headline {
+                text: Shell.dialog-title;
+                font-size: 17px;
+            }
+
+            Body {
+                text: Shell.dialog-message;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Tokens.space-2;
+
+                HigButton {
+                    text: "Cancelar";
+                    clicked => {
+                        Shell.dialog-answered(false);
+                    }
+                }
+
+                confirm := HigButton {
+                    text: Shell.dialog-confirm-text;
+                    kind: ButtonKind.filled;
+                    clicked => {
+                        Shell.dialog-answered(true);
+                    }
+                }
+            }
+        }
+    }
+
+    init => {
+        confirm.focus();
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "App Updater";
+    icon: @image-url("../../../assets/icons/updater-128.png");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 820px;
+    min-height: 540px;
+    background: Tokens.surface;
+    default-font-family: Tokens.font-family;
+    default-font-size: Tokens.font-body;
+
+    // "changed" só observa propriedades do próprio componente.
+    property <ThemeChoice> theme: Shell.theme;
+    changed theme => {
+        Palette.color-scheme = self.theme == ThemeChoice.light ? ColorScheme.light
+            : self.theme == ThemeChoice.dark ? ColorScheme.dark
+            : ColorScheme.unknown;
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: Tokens.space-3;
+            spacing: Tokens.space-3;
+
+            // Menu lateral: 184 px expandido, só iniciais quando recolhido.
+            VerticalLayout {
+                width: Shell.nav-collapsed ? 48px : 184px;
+                spacing: 2px;
+                accessible-role: tab-list;
+                accessible-label: "Navegação";
+
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: Tokens.space-2;
+
+                    HigButton {
+                        text: "☰";
+                        kind: ButtonKind.plain;
+                        tooltip: Shell.nav-collapsed ? "Expandir o menu" : "Recolher o menu";
+                        accessible-label: Shell.nav-collapsed ? "Expandir o menu" : "Recolher o menu";
+                        clicked => {
+                            Shell.nav-collapsed = !Shell.nav-collapsed;
+                            Shell.nav-collapsed-changed(Shell.nav-collapsed);
+                        }
+                    }
+
+                    if !Shell.nav-collapsed: Headline {
+                        text: "App Updater";
+                        vertical-alignment: center;
+                    }
+                }
+
+                for entry in [
+                    { page: Page.updates, text: "Atualizações", glyph: "↻" },
+                    { page: Page.install, text: "Instalar", glyph: "↓" },
+                    { page: Page.history, text: "Histórico", glyph: "≡" },
+                    { page: Page.settings, text: "Configurações", glyph: "⚙" },
+                    { page: Page.about, text: "Sobre", glyph: "i" },
+                ]: NavItem {
+                    text: entry.text;
+                    glyph: entry.glyph;
+                    collapsed: Shell.nav-collapsed;
+                    selected: Shell.page == entry.page;
+                    clicked => {
+                        Shell.page = entry.page;
+                        Shell.page-opened(entry.page);
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: Tokens.space-2;
+                spacing: Tokens.space-3;
+
+                if Shell.notice.visible: NoticeBanner { }
+
+                if Shell.page == Page.updates: UpdatesPage {
+                    vertical-stretch: 1;
+                }
+                if Shell.page == Page.install: InstallPage {
+                    vertical-stretch: 1;
+                }
+                if Shell.page == Page.history: HistoryPage {
+                    vertical-stretch: 1;
+                }
+                if Shell.page == Page.settings: SettingsPage {
+                    vertical-stretch: 1;
+                }
+                if Shell.page == Page.about: AboutPage {
+                    vertical-stretch: 1;
+                }
+            }
+        }
+
+        // Barra de status.
+        Rectangle {
+            height: 26px;
+            background: Tokens.surface-sunken.transparentize(0.4);
+
+            HorizontalLayout {
+                padding-left: Tokens.space-4;
+                padding-right: Tokens.space-4;
+
+                Footnote {
+                    text: Shell.version-text;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                }
+            }
+        }
+    }
+
+    if Shell.dialog-open: ConfirmDialog {
+        width: root.width;
+        height: root.height;
+    }
+}

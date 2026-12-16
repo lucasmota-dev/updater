@@ -1,0 +1,201 @@
+// Estado das telas. O Rust lê e grava estes globals; as páginas só exibem e chamam os callbacks.
+
+export enum ThemeChoice { system, light, dark }
+
+export enum Page { updates, install, history, settings, about }
+
+export enum NoticeKind { info, success, error }
+
+export struct Notice {
+    visible: bool,
+    kind: NoticeKind,
+    title: string,
+    message: string,
+    // Texto do botão de ação; vazio = sem botão.
+    action-label: string,
+}
+
+// Janela, navegação, avisos e diálogo de confirmação.
+export global Shell {
+    in-out property <Page> page: Page.updates;
+    in-out property <bool> nav-collapsed;
+    in-out property <ThemeChoice> theme: ThemeChoice.system;
+    in property <string> version-text;
+    in property <Notice> notice;
+
+    in property <bool> dialog-open;
+    in property <string> dialog-title;
+    in property <string> dialog-message;
+    in property <string> dialog-confirm-text: "Continuar";
+
+    callback page-opened(Page);
+    callback nav-collapsed-changed(bool);
+    callback theme-changed(ThemeChoice);
+    callback notice-action();
+    callback notice-dismissed();
+    callback dialog-answered(bool);
+}
+
+// Ícone de um pacote: a imagem, quando carregada, ou a inicial do nome.
+export struct PackageIcon {
+    image: image,
+    has-image: bool,
+    initial: string,
+}
+
+export struct UpdateRow {
+    name: string,
+    id: string,
+    source: string,
+    installed: string,
+    available: string,
+    // A versão instalada é desconhecida (o pacote não é atualizado).
+    unknown: bool,
+    selected: bool,
+    status: string,
+    icon: PackageIcon,
+}
+
+export global UpdatesState {
+    in-out property <[UpdateRow]> rows;
+    in property <string> status: "Clique em Buscar atualizações para consultar o WinGet.";
+    in property <string> current-package;
+    in property <bool> loading;
+    in property <bool> updating;
+    in property <bool> error;
+    // 0 a 1. Sem valor durante a consulta (barra indeterminada).
+    in property <float> progress;
+    in property <int> selected-count;
+    in property <string> empty-text: "Nenhuma atualização encontrada. Clique em Buscar atualizações para consultar de novo.";
+    out property <bool> busy: self.loading || self.updating;
+
+    callback refresh();
+    callback update-selected();
+    callback update-all();
+    callback cancel();
+    callback exclude-selected();
+    callback select-all(bool);
+    callback selection-changed();
+}
+
+export struct SearchRow {
+    name: string,
+    id: string,
+    version: string,
+    source: string,
+    publisher: string,
+    match-text: string,
+    selected: bool,
+    // Linha escondida pelo filtro de texto.
+    hidden: bool,
+    status: string,
+    icon: PackageIcon,
+}
+
+export enum QueueState { pending, running, finished }
+
+export struct QueueRow {
+    name: string,
+    id: string,
+    version: string,
+    status: string,
+    state: QueueState,
+    icon: PackageIcon,
+}
+
+export global InstallState {
+    in-out property <string> query;
+    in-out property <string> filter;
+    in-out property <[SearchRow]> results;
+    in property <[QueueRow]> queue;
+    in property <string> status: "Digite o nome ou ID de um aplicativo e clique em Pesquisar.";
+    in property <bool> searching;
+    in property <bool> installing;
+    in property <bool> error;
+    in property <int> selected-count;
+    in property <int> visible-count;
+    in property <string> queue-summary;
+    in property <float> queue-progress;
+    in property <bool> has-finished;
+
+    callback search();
+    callback filter-changed();
+    callback select-all(bool);
+    callback selection-changed();
+    callback add-selected();
+    callback cancel-current();
+    callback remove-from-queue(int);
+    callback clear-finished();
+}
+
+export struct HistoryRow {
+    when: string,
+    operation: string,
+    status: string,
+    message: string,
+    count: int,
+    failed: bool,
+}
+
+export struct HistoryPackageRow {
+    name: string,
+    id: string,
+    status: string,
+    message: string,
+}
+
+export global HistoryState {
+    in property <[HistoryRow]> rows;
+    in-out property <int> selected: -1;
+    in property <string> detail-title;
+    in property <string> detail-text;
+    in property <[HistoryPackageRow]> detail-packages;
+    in-out property <int> date-filter;
+    in-out property <int> status-filter;
+    in property <bool> has-entries;
+
+    callback reload();
+    callback filters-changed();
+    callback select(int);
+    callback open-folder();
+    callback clear();
+}
+
+export struct ExcludedRow {
+    name: string,
+    id: string,
+    source: string,
+}
+
+export global SettingsState {
+    // Agendamento: índices das listas de opções.
+    in-out property <int> schedule-mode;
+    in-out property <int> schedule-interval;
+    in-out property <int> schedule-day;
+    in-out property <int> schedule-scope;
+    in property <string> schedule-status;
+    in-out property <bool> start-with-windows;
+    in property <string> startup-status;
+    in-out property <bool> minimize-to-tray;
+    in property <string> tray-status;
+    in property <[ExcludedRow]> excluded;
+
+    callback save-schedule();
+    callback disable-schedule();
+    callback remove-schedule();
+    callback start-with-windows-changed(bool);
+    callback minimize-to-tray-changed(bool);
+    callback remove-excluded(int);
+    callback restore-appearance();
+}
+
+export global AboutState {
+    in property <string> update-status;
+    in property <bool> checking;
+    in property <bool> is-release;
+    in-out property <bool> check-on-startup;
+
+    callback check-now();
+    callback check-on-startup-changed(bool);
+    callback open-link(string);
+}

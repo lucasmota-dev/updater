@@ -91,29 +91,30 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Versão: $version"
 
-      - name: Configurar .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Restaurar dependências
+      - name: Instalar o Rust
         shell: pwsh
-        run: dotnet restore Atualizador.Windows.slnx
-
-      - name: Compilar
-        shell: pwsh
-        run: dotnet build Atualizador.Windows.slnx --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
 
       - name: Executar testes
         shell: pwsh
-        run: dotnet test tests/Atualizador.Windows.Tests/Atualizador.Windows.Tests.csproj --configuration Release --no-build
+        working-directory: rust
+        run: cargo test --workspace --locked
 
-      - name: Publicar executável portátil
+      # APP_VERSION entra no executável ("Versão do produto", conferida pelo SignPath) e na
+      # comparação com a release mais nova (AppVersion::current).
+      - name: Compilar executável
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet restore src/Atualizador.Windows/Atualizador.Windows.csproj --runtime win-x64
-          dotnet publish src/Atualizador.Windows/Atualizador.Windows.csproj --configuration Release --no-restore --output artifacts/publish/win-x64 -p:PublishProfile=WinX64 -p:Version=${{ steps.version.outputs.version }}
-          New-Item -ItemType Directory -Force artifacts/release | Out-Null
+          # O Cargo não aceita ponto no nome do binário; o nome do app .NET é dado na cópia.
+          cargo build --manifest-path rust/Cargo.toml -p app-updater --release --locked
+          New-Item -ItemType Directory -Force artifacts/publish/win-x64, artifacts/release | Out-Null
+          Copy-Item rust/target/release/app-updater.exe artifacts/publish/win-x64/Atualizador.Windows.exe -Force
+          $product = (Get-Item artifacts/publish/win-x64/Atualizador.Windows.exe).VersionInfo.ProductVersion
+          if ($product -ne $env:APP_VERSION) { throw "Versão do produto inesperada: $product" }
 
       - name: Testar abertura do executável publicado
         shell: pwsh

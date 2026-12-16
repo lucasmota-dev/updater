@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["core", "app"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/lucasmota-dev/updater"
+# Compilações locais ficam em 0.0.0; o release injeta a versão yyyy.MM.dd.NN (etapa R10).
+version = "0.0.0"
+publish = false
+
+[workspace.lints.rust]
+# deny, não forbid: o código gerado pelo Slint libera unsafe localmente.
+# Todo unsafe escrito à mão precisa de #[allow] justificado no próprio trecho.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

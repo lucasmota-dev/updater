@@ -1,0 +1,36 @@
+[package]
+name = "updater-core"
+description = "Núcleo do App Updater: WinGet, parsers e persistência, sem interface."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# Programa auxiliar dos testes de `process`: simula saída, código, demora e processos filhos.
+# Não é distribuído com o app.
+[[bin]]
+name = "fake-process"
+path = "tests/support/fake_process.rs"
+test = false
+doc = false
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
+pelite = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.11"
+unicode-normalization = "0.1.26"
+# native-tls = SChannel no Windows: certificados e proxy do sistema, como o HttpClient do .NET.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+url = "2.5"
+uuid = { version = "1.29", features = ["serde", "v4"] }
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[lints]
+workspace = true

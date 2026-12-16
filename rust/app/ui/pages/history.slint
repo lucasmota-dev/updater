@@ -1,0 +1,175 @@
+import { ComboBox, ListView } from "std-widgets.slint";
+import { Tokens } from "../tokens.slint";
+import { HistoryState } from "../state.slint";
+import { Body, Card, Footnote, Headline, HigButton, PageHeader, Separator } from "../components.slint";
+
+export component HistoryPage {
+    VerticalLayout {
+        spacing: Tokens.space-3;
+
+        PageHeader {
+            title: "Histórico";
+            description: "Verificações, atualizações e instalações feitas neste computador.";
+        }
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+
+            ComboBox {
+                model: ["Todos os períodos", "Últimos 7 dias", "Últimos 30 dias"];
+                current-index <=> HistoryState.date-filter;
+                accessible-label: "Período";
+                selected => {
+                    HistoryState.filters-changed();
+                }
+            }
+
+            ComboBox {
+                model: ["Todos os estados", "Sucesso", "Sem atualizações", "Parcial", "Falha", "Cancelado"];
+                current-index <=> HistoryState.status-filter;
+                accessible-label: "Estado";
+                selected => {
+                    HistoryState.filters-changed();
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            HigButton {
+                text: "Recarregar";
+                clicked => {
+                    HistoryState.reload();
+                }
+            }
+
+            HigButton {
+                text: "Abrir pasta";
+                tooltip: "Abrir a pasta onde o histórico e as preferências ficam salvos.";
+                clicked => {
+                    HistoryState.open-folder();
+                }
+            }
+
+            HigButton {
+                text: "Limpar histórico";
+                enabled: HistoryState.has-entries;
+                clicked => {
+                    HistoryState.clear();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: Tokens.space-3;
+
+            Card {
+                horizontal-stretch: 1;
+
+                if HistoryState.rows.length == 0: Footnote {
+                    width: parent.width - 48px;
+                    text: "Nenhum registro para os filtros escolhidos.";
+                    font-size: Tokens.font-body;
+                    horizontal-alignment: center;
+                }
+
+                if HistoryState.rows.length > 0: ListView {
+                    accessible-label: "Registros do histórico";
+
+                    for row[index] in HistoryState.rows: Rectangle {
+                        height: 56px;
+                        background: index == HistoryState.selected ? Tokens.accent-tint : touch.has-hover ? Tokens.surface-sunken : transparent;
+                        accessible-role: list-item;
+                        accessible-label: row.when + ", " + row.operation + ", " + row.status;
+                        accessible-item-selected: index == HistoryState.selected;
+                        accessible-action-default => {
+                            HistoryState.select(index);
+                        }
+
+                        touch := TouchArea {
+                            clicked => {
+                                HistoryState.select(index);
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding-left: Tokens.space-4;
+                            padding-right: Tokens.space-4;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                Headline {
+                                    text: row.operation;
+                                    horizontal-stretch: 0;
+                                }
+
+                                Footnote {
+                                    text: "· " + row.status;
+                                    color: row.failed ? Tokens.danger : Tokens.label-secondary;
+                                    wrap: no-wrap;
+                                }
+
+                                Footnote {
+                                    text: row.when;
+                                    horizontal-alignment: right;
+                                    wrap: no-wrap;
+                                }
+                            }
+
+                            Footnote {
+                                text: row.message;
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                horizontal-stretch: 1;
+
+                VerticalLayout {
+                    padding: Tokens.space-4;
+                    spacing: Tokens.space-2;
+
+                    Headline {
+                        text: HistoryState.selected >= 0 ? HistoryState.detail-title : "Detalhes";
+                    }
+
+                    Body {
+                        text: HistoryState.selected >= 0 ? HistoryState.detail-text : "Selecione um registro para ver os detalhes.";
+                        color: Tokens.label-secondary;
+                    }
+
+                    if HistoryState.detail-packages.length > 0: Separator { }
+
+                    if HistoryState.detail-packages.length > 0: Headline {
+                        text: "Pacotes";
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+
+                        for item in HistoryState.detail-packages: VerticalLayout {
+                            padding-top: Tokens.space-1;
+                            padding-bottom: Tokens.space-1;
+
+                            Body {
+                                text: item.name + " (" + item.id + ")";
+                                font-weight: 600;
+                            }
+
+                            Footnote {
+                                text: item.status + (item.message != "" ? ": " + item.message : "");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,2 @@
+# ".." mantém a lista padrão do Clippy e acrescenta os termos do projeto.
+doc-valid-idents = ["WinGet", "SignPath", "SChannel", ".."]

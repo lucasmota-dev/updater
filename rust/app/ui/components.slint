@@ -1,0 +1,345 @@
+import { Tokens } from "tokens.slint";
+import { PackageIcon } from "state.slint";
+
+export enum ButtonKind { filled, gray, plain }
+
+// Contorno de foco do teclado: 2 px na cor de destaque, afastado 2 px do controle.
+component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius;
+    border-width: shown ? 2px : 0px;
+    border-color: Tokens.focus-ring;
+    border-radius: radius + 4px;
+}
+
+// Base dos controles clicáveis: mouse, Espaço/Enter, foco e acessibilidade.
+component Pressable {
+    in property <bool> enabled: true;
+    in property <length> radius: Tokens.radius-sm;
+    out property <bool> pressed: touch.pressed;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    forward-focus: focus;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+
+    @children
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    FocusRing {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        shown: focus.has-focus;
+        radius: root.radius;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+}
+
+export component HigButton inherits Pressable {
+    in property <string> text;
+    in property <ButtonKind> kind: ButtonKind.gray;
+    in property <string> tooltip;
+
+    min-height: Tokens.control-height;
+    min-width: label.preferred-width + 2 * Tokens.space-3;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.tooltip;
+    accessible-enabled: root.enabled;
+
+    Rectangle {
+        border-radius: Tokens.radius-sm;
+        background: root.kind == ButtonKind.filled ? Tokens.accent
+            : root.kind == ButtonKind.gray ? Tokens.surface-sunken
+            : transparent;
+        opacity: root.pressed ? 0.7 : root.hovered ? 0.85 : 1;
+    }
+
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Tokens.font-body;
+        font-weight: root.kind == ButtonKind.filled ? 600 : 400;
+        color: root.kind == ButtonKind.filled ? Tokens.on-accent
+            : root.kind == ButtonKind.plain ? Tokens.accent-text
+            : Tokens.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Item da barra lateral. Recolhido, mostra só a inicial.
+export component NavItem inherits Pressable {
+    in property <string> text;
+    in property <string> glyph;
+    in property <bool> selected;
+    in property <bool> collapsed;
+
+    radius: Tokens.radius-nav;
+    height: Tokens.control-height;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+
+    Rectangle {
+        border-radius: Tokens.radius-nav;
+        background: root.selected ? Tokens.accent-tint
+            : root.hovered ? Tokens.surface-sunken
+            : transparent;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: Tokens.space-2;
+
+        Text {
+            width: 16px;
+            text: root.glyph;
+            font-size: Tokens.font-body;
+            font-weight: 600;
+            color: root.selected ? Tokens.accent-text : Tokens.label-secondary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if !root.collapsed: Text {
+            text: root.text;
+            font-size: Tokens.font-body;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? Tokens.accent-text : Tokens.label;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// Uma opção do controle segmentado (2 a 4 opções exclusivas).
+export component Segment inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+
+    radius: Tokens.radius-nav;
+    min-width: label.preferred-width + 2 * Tokens.space-4;
+    height: Tokens.control-height - 4px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+
+    Rectangle {
+        border-radius: Tokens.radius-nav;
+        background: root.selected ? Tokens.surface-raised : transparent;
+        drop-shadow-blur: root.selected && !Tokens.dark ? 2px : 0px;
+        drop-shadow-color: #0000001a;
+        drop-shadow-offset-y: 1px;
+    }
+
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Tokens.font-body;
+        font-weight: root.selected ? 600 : 400;
+        color: Tokens.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Tokens.surface-raised;
+    border-radius: Tokens.radius-md;
+    clip: true;
+}
+
+export component PageTitle inherits Text {
+    font-size: Tokens.font-title;
+    font-weight: 600;
+    color: Tokens.label;
+    accessible-role: AccessibleRole.text;
+}
+
+export component Headline inherits Text {
+    font-size: Tokens.font-headline;
+    font-weight: 600;
+    color: Tokens.label;
+    overflow: elide;
+}
+
+export component Body inherits Text {
+    font-size: Tokens.font-body;
+    color: Tokens.label;
+    wrap: word-wrap;
+}
+
+export component Footnote inherits Text {
+    font-size: Tokens.font-footnote;
+    color: Tokens.label-secondary;
+    wrap: word-wrap;
+}
+
+// Cabeçalho de página: título, descrição e, à direita, a ação principal.
+export component PageHeader {
+    in property <string> title;
+    in property <string> description;
+
+    HorizontalLayout {
+        spacing: Tokens.space-4;
+
+        VerticalLayout {
+            spacing: 2px;
+            PageTitle {
+                text: root.title;
+            }
+
+            Body {
+                text: root.description;
+                color: Tokens.label-secondary;
+            }
+        }
+
+        @children
+    }
+}
+
+// Ícone de 28 px: a imagem do pacote ou a inicial do nome sobre um fundo neutro.
+export component PackageIconView {
+    in property <PackageIcon> icon;
+
+    width: 28px;
+    height: 28px;
+    accessible-role: none;
+
+    if root.icon.has-image: Image {
+        width: 100%;
+        height: 100%;
+        source: root.icon.image;
+        image-fit: contain;
+    }
+
+    if !root.icon.has-image: Rectangle {
+        border-radius: Tokens.radius-nav;
+        background: Tokens.surface-sunken;
+
+        Text {
+            text: root.icon.initial;
+            font-size: Tokens.font-headline;
+            font-weight: 600;
+            color: Tokens.label-secondary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Caixa com a mensagem da última operação. Erro usa a cor de perigo e o prefixo "Erro:".
+export component StatusPanel inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+
+    background: Tokens.surface-raised;
+    border-radius: Tokens.radius-md;
+    border-width: root.error ? 1px : 0px;
+    border-color: Tokens.danger;
+    min-height: layout.preferred-height;
+
+    layout := VerticalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-2;
+
+        Body {
+            text: (root.error ? "Erro: " : "") + root.text;
+            color: root.error ? Tokens.danger : Tokens.label;
+            accessible-role: AccessibleRole.text;
+        }
+
+        @children
+    }
+}
+
+// Grupo de configurações com título.
+export component SettingsGroup {
+    in property <string> title;
+
+    VerticalLayout {
+        spacing: Tokens.space-2;
+
+        Headline {
+            text: root.title;
+            accessible-role: AccessibleRole.text;
+        }
+
+        Card {
+            VerticalLayout {
+                padding: Tokens.space-4;
+                spacing: Tokens.space-3;
+                @children
+            }
+        }
+    }
+}
+
+// Linha de configuração: rótulo e descrição à esquerda, controle à direita.
+export component SettingRow {
+    in property <string> label;
+    in property <string> description;
+
+    HorizontalLayout {
+        spacing: Tokens.space-4;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+
+            Body {
+                text: root.label;
+                font-weight: 600;
+            }
+
+            if root.description != "": Footnote {
+                text: root.description;
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            alignment: end;
+            spacing: Tokens.space-2;
+            @children
+        }
+    }
+}
+
+export component Separator inherits Rectangle {
+    height: 1px;
+    background: Tokens.separator;
+}
