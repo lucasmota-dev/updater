@@ -49,6 +49,12 @@ jobs:
         working-directory: rust
         run: cargo test --workspace --locked
 
+      # O "cargo test" não gera o executável do app; ele é compilado aqui para o teste de abertura.
+      - name: Compilar o aplicativo
+        shell: pwsh
+        working-directory: rust
+        run: cargo build -p app-updater --locked
+
       - name: Testar abertura do aplicativo
         shell: pwsh
         run: ./tools/Test-AppStartup.ps1 -ExePath rust/target/debug/app-updater.exe
