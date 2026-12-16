@@ -1,13 +1,3 @@
-# .NET
-**/bin/
-**/obj/
-.vs/
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
-*_wpftmp.csproj
-
 # Rust
 rust/target/
 

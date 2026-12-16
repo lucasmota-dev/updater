@@ -72,24 +72,3 @@ jobs:
             $actual = & ./tools/Get-NextVersion.ps1 -Date $case.Date -ExistingTags $case.Tags
             if ($actual -ne $case.Expected) { throw "Esperado $($case.Expected), obtido $actual." }
           }
-
-  # App .NET anterior. Continua compilando até a etapa R11 da migração (remoção do código .NET).
-  dotnet-legacy:
-    runs-on: windows-latest
-
-    steps:
-      - name: Baixar o código
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Configurar .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Compilar e testar
-        shell: pwsh
-        run: |
-          dotnet build Atualizador.Windows.slnx --configuration Release
-          dotnet test tests/Atualizador.Windows.Tests/Atualizador.Windows.Tests.csproj --configuration Release --no-build

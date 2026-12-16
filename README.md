@@ -2,7 +2,7 @@
 
 Aplicativo para Windows que mantém os seus programas atualizados usando o **WinGet**, o gerenciador de pacotes oficial do Windows. Ele mostra quais aplicativos têm versão nova, atualiza os que você escolher e também pode fazer isso sozinho, em um horário agendado.
 
-Feito em C#, WPF e .NET 10. Interface em português do Brasil.
+Feito em Rust, com interface em [Slint](https://slint.dev). Interface em português do Brasil.
 
 ## Recursos
 
@@ -13,7 +13,7 @@ Feito em C#, WPF e .NET 10. Interface em português do Brasil.
 - **Histórico:** registro local de todas as verificações, atualizações e instalações.
 - **Aparência:** tema claro, escuro ou igual ao do Windows; cor de destaque fixa (azul padrão); menu lateral que pode ser recolhido.
 - **Área de notificação:** opção de continuar rodando na bandeja ao fechar a janela.
-- **Atualização do próprio app:** ao abrir, o App Updater procura uma versão nova no GitHub e se atualiza sozinho. Também há o botão **Buscar nova versão** em Configurações.
+- **Atualização do próprio app:** ao abrir, o App Updater procura uma versão nova no GitHub e se atualiza sozinho. Também há o botão **Buscar nova versão** na página **Sobre**.
 
 ## Requisitos
 
@@ -72,38 +72,52 @@ Preferências e histórico ficam só no seu computador. O instalador mostra este
 
 ## Desenvolvimento
 
-Requer o [.NET SDK 10](https://dotnet.microsoft.com/download).
+Requer o [Rust](https://rustup.rs) (toolchain `stable-x86_64-pc-windows-msvc`) e o Visual Studio Build Tools com a carga de trabalho C++ (linker e Windows SDK).
 
 ```powershell
+cd rust
+
 # Executar
-dotnet run --project src/Atualizador.Windows/Atualizador.Windows.csproj
+cargo run -p app-updater
 
 # Testes (usam processos simulados: nenhum aplicativo real é atualizado)
-dotnet test tests/Atualizador.Windows.Tests/Atualizador.Windows.Tests.csproj
+cargo test --workspace
 
-# Publicar o executável autocontido
-dotnet publish src/Atualizador.Windows/Atualizador.Windows.csproj -c Release -p:PublishProfile=WinX64 -o artifacts/publish/win-x64
+# Testes que só consultam o WinGet real e o GitHub (não instalam nada)
+cargo test -p updater-core -- --ignored
+
+# Verificações do CI
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Executável de release (o workflow define APP_VERSION e copia como Atualizador.Windows.exe)
+cargo build -p app-updater --release
 ```
 
-> Não execute `Atualizador.Windows.exe --scheduled` em uma máquina com agendamento configurado: esse modo atualiza aplicativos de verdade.
+> Não execute o app com `--scheduled` em uma máquina com agendamento configurado: esse modo atualiza aplicativos de verdade.
 
 ### Estrutura
 
 ```text
-src/Atualizador.Windows/
-├── Models/        Dados (pacotes, histórico, preferências)
-├── Services/      WinGet, Agendador de Tarefas, arquivos JSON, tema, atualização do app
-├── ViewModels/    Lógica das telas (MVVM)
-├── Views/         Janela principal (XAML)
-├── Converters/    Textos de exibição
-└── Resources/     Temas, cores e estilos dos controles
-tests/Atualizador.Windows.Tests/   Testes automatizados (MSTest)
-installer/Atualizador.iss          Instalador (Inno Setup)
-assets/icons/                      Logo do app: updater.svg (origem), updater.png, updater-128.png e Atualizador.ico
-tools/                             Scripts do CI e do release; IconGenerator gera o .ico e o PNG a partir do SVG
+rust/core/                 Núcleo sem interface (testado sem abrir janela)
+├── src/process.rs         Execução segura de processos (sem shell, tempo limite, cancelamento)
+├── src/winget/            Parsers das tabelas do WinGet, códigos de saída e serviço
+├── src/storage/           Arquivos JSON compatíveis com as versões anteriores
+├── src/icons/             Ícones dos aplicativos (instalado, cache, site)
+├── src/tasks.rs           Agendador de Tarefas (schtasks.exe)
+├── src/scheduled.rs       Atualização agendada (--scheduled)
+├── src/update_check.rs    Nova versão do app no GitHub
+├── src/self_update.rs     Download e instalação da nova versão
+└── tests/                 Testes de integração
+rust/app/                  Interface
+├── ui/                    Telas em Slint (design system HIG Inspired)
+└── src/                   Ligação das telas com o núcleo, bandeja e elevação
+installer/Atualizador.iss  Instalador (Inno Setup)
+assets/icons/              Logo do app: updater.svg (origem), updater.png, updater-128.png e Atualizador.ico
+tools/                     Scripts do CI e do release
 ```
 
-O nome técnico do projeto (namespace, executável, pasta de dados e nomes das tarefas agendadas) continua `Atualizador.Windows`. Isso mantém compatíveis as instalações, os agendamentos e as atualizações automáticas de quem já usa o app.
+O nome técnico do projeto (executável, pasta de dados e nomes das tarefas agendadas) continua `Atualizador.Windows`. Isso mantém compatíveis as instalações, os agendamentos e as atualizações automáticas de quem já usa o app.
 
 ### Versões e releases
 
@@ -138,6 +152,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 ## Créditos
 
 - Logo do app: desenho próprio do projeto (`assets/icons/updater.svg`), coberto pela licença MIT do repositório.
+- Interface feita com [Slint](https://slint.dev), sob a licença Royalty-free Desktop, Mobile, and Web Applications 2.0 (o widget "Sobre o Slint" aparece na página Sobre).
 
 ## Autor
 

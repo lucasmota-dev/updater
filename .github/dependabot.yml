@@ -1,12 +1,12 @@
 version: 2
 updates:
-  - package-ecosystem: nuget
-    directory: /
+  - package-ecosystem: cargo
+    directory: /rust
     schedule:
       interval: weekly
       day: monday
     groups:
-      nuget:
+      cargo:
         patterns:
           - '*'
 
