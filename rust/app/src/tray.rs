@@ -104,12 +104,14 @@ pub fn set_status(message: &str) {
     });
 }
 
-fn run(window: &AppWindow, context: &Context, action: Action) {
+fn run(window: &AppWindow, context: &Arc<Context>, action: Action) {
     match action {
         Action::Open => {
             context.window_hidden.store(false, Ordering::SeqCst);
             let _ = window.show();
             window.window().set_minimized(false);
+            // Aberto antes de terminar a espera da inicialização: busca agora.
+            crate::updates::refresh_if_pending(window, context);
         }
         Action::Check => window.global::<UpdatesState>().invoke_refresh(),
         Action::Exit => {

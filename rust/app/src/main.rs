@@ -142,8 +142,14 @@ fn run_window(minimized: bool) -> Result<(), slint::PlatformError> {
         );
     }
 
-    // Ao abrir: a página Atualizações é a primeira, então já busca as atualizações.
-    updates::refresh_if_stale(&window, &context);
+    // Ao abrir: a página Atualizações é a primeira, então já busca as atualizações. Com o
+    // Windows (--minimized, janela escondida na bandeja), espera o computador terminar de ligar
+    // antes de consultar.
+    if minimized && has_tray {
+        updates::refresh_after_startup(&window, &context);
+    } else {
+        updates::refresh_if_stale(&window, &context);
+    }
     history::reload(&window, &context);
     settings::refresh_startup_task(&context);
     about::check_on_startup(&window, &context);

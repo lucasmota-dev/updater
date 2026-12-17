@@ -24,6 +24,9 @@ use crate::{AppWindow, NoticeKind, UpdateRow, UpdatesState, elevation};
 
 /// Ao voltar para a página, a lista é consultada de novo se tiver mais que isso.
 const AUTO_REFRESH_AGE: Duration = Duration::from_mins(10);
+/// Espera antes da primeira busca quando o app abre com o Windows (`--minimized`): logo após
+/// ligar, antivírus e disco ocupados deixam o WinGet lento demais.
+const STARTUP_DELAY: Duration = Duration::from_secs(90);
 const UNKNOWN_VERSION: &str = "Desconhecida";
 const CANCELED_MESSAGE: &str =
     "A atualização foi cancelada. O instalador externo pode não ter revertido alterações.";
@@ -33,7 +36,7 @@ pub fn bind(window: &AppWindow, context: &Arc<Context>) {
     state.set_rows(ModelRc::new(VecModel::<UpdateRow>::default()));
 
     let (weak, ctx) = (window.as_weak(), Arc::clone(context));
-    state.on_refresh(move || refresh(&weak, &ctx, None));
+    state.on_refresh(move || refresh(&weak, &ctx, None, false));
 
     let (weak, ctx) = (window.as_weak(), Arc::clone(context));
     state.on_update_selected(move || {
@@ -91,14 +94,39 @@ pub fn refresh_if_stale(window: &AppWindow, context: &Arc<Context>) {
         .get()
         .is_none_or(|last| last.elapsed() > AUTO_REFRESH_AGE);
     if stale && !window.global::<UpdatesState>().get_busy() {
-        refresh(&window.as_weak(), context, None);
+        refresh(&window.as_weak(), context, None, true);
+    }
+}
+
+/// Primeira busca quando o app abre com o Windows: espera [`STARTUP_DELAY`] para o computador
+/// terminar de ligar. Se o usuário abrir a janela antes, [`refresh_if_pending`] busca na hora.
+pub fn refresh_after_startup(window: &AppWindow, context: &Arc<Context>) {
+    let (weak, ctx) = (window.as_weak(), Arc::clone(context));
+    slint::Timer::single_shot(STARTUP_DELAY, move || {
+        if let Some(window) = weak.upgrade() {
+            refresh_if_pending(&window, &ctx);
+        }
+    });
+}
+
+/// Busca só se nenhuma busca foi feita nesta execução (por exemplo, a janela foi aberta pela
+/// bandeja antes de terminar a espera de [`refresh_after_startup`]).
+pub fn refresh_if_pending(window: &AppWindow, context: &Arc<Context>) {
+    if context.last_refresh.get().is_none() {
+        refresh_if_stale(window, context);
     }
 }
 
 /// Consulta o WinGet, remove os excluídos, substitui a lista e registra no histórico. Com
 /// `summary` (resumo da atualização que acabou de terminar), não publica o aviso "Atualizações
-/// encontradas" e mantém o resumo antes do resultado da consulta.
-fn refresh(weak: &Weak<AppWindow>, context: &Arc<Context>, summary: Option<String>) {
+/// encontradas" e mantém o resumo antes do resultado da consulta. Com `retry_on_timeout` (buscas
+/// automáticas), repete uma vez se o WinGet passar do tempo limite.
+fn refresh(
+    weak: &Weak<AppWindow>,
+    context: &Arc<Context>,
+    summary: Option<String>,
+    retry_on_timeout: bool,
+) {
     context.last_refresh.set(Some(Instant::now()));
     let status = summary.as_ref().map_or_else(
         || "Consultando o WinGet…".to_owned(),
@@ -114,10 +142,16 @@ fn refresh(weak: &Weak<AppWindow>, context: &Arc<Context>, summary: Option<Strin
     let (weak, context) = (weak.clone(), Arc::clone(context));
     thread::spawn(move || {
         let started_at = Local::now().fixed_offset();
-        let result = visible_result(
-            &context,
-            context.winget.discover_updates(false, &CancelToken::new()),
-        );
+        let mut discovery = context.winget.discover_updates(false, &CancelToken::new());
+        if retry_on_timeout && discovery.status == DiscoveryStatus::TimedOut {
+            post(&weak, |window| {
+                window
+                    .global::<UpdatesState>()
+                    .set_status("O WinGet demorou a responder. Consultando de novo…".into());
+            });
+            discovery = context.winget.discover_updates(false, &CancelToken::new());
+        }
+        let result = visible_result(&context, discovery);
         let _ = context
             .history
             .append(discovery_history(&result, started_at));
@@ -135,6 +169,7 @@ fn refresh(weak: &Weak<AppWindow>, context: &Arc<Context>, summary: Option<Strin
                 DiscoveryStatus::ExecutionFailed
                     | DiscoveryStatus::SourceFailed
                     | DiscoveryStatus::WinGetUnavailable
+                    | DiscoveryStatus::TimedOut
             ));
             let mut message = result.message.clone();
             if !result.warnings.is_empty() {
@@ -200,7 +235,7 @@ fn start_update(
             return;
         }
         let summary = run_update(&weak, &context, &packages);
-        refresh(&weak, &context, Some(summary));
+        refresh(&weak, &context, Some(summary), false);
     });
 }
 

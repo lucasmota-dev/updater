@@ -24,8 +24,15 @@ use crate::process::{CancelToken, ProcessExecutor, ProcessOutcome, ProcessReques
 use crate::search::{build_fallback_terms, rank};
 use crate::winget_locator::ExecutableLocator;
 
-/// Consultas (versão, fontes, lista, pesquisa) costumam terminar em poucos segundos.
+/// Consultas curtas (versão, fontes, pesquisa, detalhes) costumam terminar em poucos segundos.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(45);
+/// A lista de atualizações compara todos os aplicativos instalados com a fonte: leva cerca de
+/// 25 s num computador ocioso e bem mais logo após ligar (antivírus e disco ocupados).
+const LIST_TIMEOUT: Duration = Duration::from_mins(3);
+/// Mensagem quando o WinGet não termina dentro do tempo limite.
+const TIMED_OUT: &str = "O WinGet demorou mais que o esperado e foi interrompido. O computador \
+                         pode estar ocupado (por exemplo, logo após ligar). Tente de novo em \
+                         alguns minutos.";
 /// Instaladores grandes (IDEs, navegadores, drivers) podem levar vários minutos.
 const INSTALL_TIMEOUT: Duration = Duration::from_mins(30);
 /// Tamanho máximo da mensagem de erro, para caber na tela e no histórico.
@@ -49,6 +56,8 @@ pub enum DiscoveryStatus {
     WinGetUnavailable,
     ExecutionFailed,
     SourceFailed,
+    /// O WinGet não terminou dentro do tempo limite (costuma ser o computador ocupado).
+    TimedOut,
     /// A lista veio, mas com código de saída diferente de zero ou linhas descartadas.
     Partial,
 }
@@ -143,7 +152,7 @@ impl<E: ProcessExecutor, L: ExecutableLocator> WingetService<E, L> {
         let version = self.run(&winget, &["--version"], QUERY_TIMEOUT, cancel);
         if let Some(message) = interruption(&version.outcome) {
             return failure(
-                DiscoveryStatus::ExecutionFailed,
+                interrupted_status(&version.outcome),
                 message,
                 None,
                 None,
@@ -180,10 +189,10 @@ impl<E: ProcessExecutor, L: ExecutableLocator> WingetService<E, L> {
         if include_unknown {
             args.push("--include-unknown");
         }
-        let updates = self.run(&winget, &args, QUERY_TIMEOUT, cancel);
+        let updates = self.run(&winget, &args, LIST_TIMEOUT, cancel);
         let ProcessOutcome::Exited(code) = updates.outcome else {
             return failure(
-                DiscoveryStatus::ExecutionFailed,
+                interrupted_status(&updates.outcome),
                 interruption(&updates.outcome).unwrap_or_default(),
                 None,
                 winget_version,
@@ -484,11 +493,20 @@ impl<E: ProcessExecutor, L: ExecutableLocator> WingetService<E, L> {
     }
 }
 
+/// Estado da busca quando o processo não terminou sozinho.
+fn interrupted_status(outcome: &ProcessOutcome) -> DiscoveryStatus {
+    if *outcome == ProcessOutcome::TimedOut {
+        DiscoveryStatus::TimedOut
+    } else {
+        DiscoveryStatus::ExecutionFailed
+    }
+}
+
 /// Mensagem quando o processo não terminou sozinho; `None` quando terminou (qualquer código).
 fn interruption(outcome: &ProcessOutcome) -> Option<String> {
     match outcome {
         ProcessOutcome::Exited(_) => None,
-        ProcessOutcome::TimedOut => Some("A execução excedeu o tempo limite.".into()),
+        ProcessOutcome::TimedOut => Some(TIMED_OUT.into()),
         ProcessOutcome::Canceled => Some("A execução foi cancelada.".into()),
         ProcessOutcome::NotStarted(message) | ProcessOutcome::WaitFailed(message) => {
             Some(message.clone())

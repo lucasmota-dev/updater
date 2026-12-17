@@ -79,6 +79,7 @@ impl<U: PackageUpdates> ScheduledRun<'_, U> {
                 DiscoveryStatus::WinGetUnavailable
                     | DiscoveryStatus::ExecutionFailed
                     | DiscoveryStatus::SourceFailed
+                    | DiscoveryStatus::TimedOut
             ) {
                 // Falha ao gravar o histórico não muda o resultado: não há a quem avisar.
                 let _ = history.append(HistoryEntry {

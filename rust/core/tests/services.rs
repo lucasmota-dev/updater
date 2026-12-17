@@ -244,6 +244,45 @@ fn discover_reports_cancellation_as_execution_failure() {
     assert!(result.message.contains("cancelada"), "{}", result.message);
 }
 
+#[test]
+fn discover_reports_timeout_with_its_own_status() {
+    let executor = FakeExecutor::new([
+        exited(0, VERSION_OK, ""),
+        exited(0, SOURCES_OK, ""),
+        with_outcome(ProcessOutcome::TimedOut, "", ""),
+    ]);
+
+    let result = service(&executor).discover_updates(false, &CancelToken::new());
+
+    assert_eq!(result.status, DiscoveryStatus::TimedOut);
+    assert!(result.message.contains("ocupado"), "{}", result.message);
+}
+
+#[test]
+fn discover_reports_timeout_of_version_check() {
+    let executor = FakeExecutor::new([with_outcome(ProcessOutcome::TimedOut, "", "")]);
+
+    let result = service(&executor).discover_updates(false, &CancelToken::new());
+
+    assert_eq!(result.status, DiscoveryStatus::TimedOut);
+    assert_eq!(executor.calls(), 1);
+}
+
+#[test]
+fn discover_gives_the_update_list_more_time_than_short_queries() {
+    let executor = FakeExecutor::new([
+        exited(0, VERSION_OK, ""),
+        exited(0, SOURCES_OK, ""),
+        exited(0, "", ""),
+    ]);
+
+    service(&executor).discover_updates(false, &CancelToken::new());
+
+    let requests = executor.requests.lock().unwrap();
+    assert!(requests[2].timeout() >= Duration::from_mins(3));
+    assert!(requests[2].timeout() > requests[0].timeout());
+}
+
 // ---------------------------------------------------------------- atualização
 
 #[test]
