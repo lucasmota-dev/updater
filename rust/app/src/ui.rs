@@ -8,7 +8,6 @@ use std::sync::{Mutex, PoisonError};
 
 use slint::{ComponentHandle, Model, Weak};
 
-use crate::context::Context;
 use crate::{AppWindow, Notice, NoticeKind, Shell};
 
 /// Executa `update` na thread da janela. Não faz nada se a janela já foi fechada.
@@ -31,29 +30,11 @@ pub fn with_vec<T: Clone + 'static, R>(
 
 /// Mostra a faixa de aviso no topo da janela e repete a mensagem no menu da bandeja.
 pub fn publish(window: &AppWindow, kind: NoticeKind, title: &str, message: &str) {
-    show_notice(window, kind, title, message, "");
-}
-
-/// Aviso com um botão que abre `url` (por exemplo, a página da nova versão).
-pub fn publish_link(
-    window: &AppWindow,
-    context: &Context,
-    title: &str,
-    message: &str,
-    action: &str,
-    url: &str,
-) {
-    context.notice_link.set(Some(url.to_owned()));
-    show_notice(window, NoticeKind::Info, title, message, action);
-}
-
-fn show_notice(window: &AppWindow, kind: NoticeKind, title: &str, message: &str, action: &str) {
     window.global::<Shell>().set_notice(Notice {
         visible: true,
         kind,
         title: title.into(),
         message: message.into(),
-        action_label: action.into(),
     });
     crate::tray::set_status(message);
 }

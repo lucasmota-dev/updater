@@ -13,6 +13,7 @@ use updater_core::storage::{
 use updater_core::winget::{Elevation, WingetService};
 use updater_core::winget_locator::WingetLocator;
 
+use crate::about::ReadyInstaller;
 use crate::history::HistoryView;
 use crate::icons::IconLoader;
 use crate::install::InstallQueue;
@@ -41,12 +42,17 @@ pub struct Context {
     pub history_view: HistoryView,
     /// Quando a lista de atualizações foi consultada pela última vez.
     pub last_refresh: Slot<Instant>,
-    /// Endereço aberto pelo botão da faixa de aviso (por exemplo, a página da nova versão).
-    pub notice_link: Slot<String>,
+
     /// Cancelamento da atualização em andamento na página Atualizações.
     pub update_cancel: Slot<CancelToken>,
     /// Cancelamento da instalação em andamento na fila.
     pub install_cancel: Slot<CancelToken>,
+    /// Busca ou download da versão nova do app em andamento.
+    pub app_update_busy: AtomicBool,
+    /// Instalador da versão nova, baixado e conferido, esperando o usuário reiniciar.
+    pub app_installer: Slot<ReadyInstaller>,
+    /// Página da última versão nova encontrada.
+    pub app_release_page: Slot<String>,
 }
 
 impl Context {
@@ -68,9 +74,11 @@ impl Context {
             queue: InstallQueue::default(),
             history_view: HistoryView::default(),
             last_refresh: Slot::default(),
-            notice_link: Slot::default(),
             update_cancel: Slot::default(),
             install_cancel: Slot::default(),
+            app_update_busy: AtomicBool::new(false),
+            app_installer: Slot::default(),
+            app_release_page: Slot::default(),
             data_dir,
         })
     }

@@ -1,0 +1,180 @@
+// Barra de título própria (a janela não tem moldura): nome do app, botão de nova versão e os
+// botões de minimizar, maximizar e fechar, no lugar e no tamanho dos botões do Windows 11.
+import { Tokens } from "tokens.slint";
+import { AppUpdateBadge, Shell } from "state.slint";
+import { Pressable } from "components.slint";
+
+// Vermelho do botão Fechar do Windows (o mesmo nos dois temas).
+global CaptionColors {
+    out property <color> close-hover: #c42b1c;
+    out property <color> close-pressed: #c42b1ccc;
+}
+
+// Minimizar, maximizar/restaurar ou fechar: 46 × 36 px, glifos de Segoe Fluent Icons. Como no
+// Windows, não entram na ordem do Tab (o teclado usa Alt+Espaço e Alt+F4).
+component CaptionButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> is-close;
+    callback clicked();
+
+    width: 46px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    background: !touch.has-hover ? transparent
+        : root.is-close ? (touch.pressed ? CaptionColors.close-pressed : CaptionColors.close-hover)
+        : touch.pressed ? Tokens.surface-sunken.transparentize(0.3)
+        : Tokens.surface-sunken;
+
+    Text {
+        text: root.glyph;
+        font-family: Tokens.icon-font-family;
+        font-size: 10px;
+        color: root.is-close && touch.has-hover ? #ffffff : Tokens.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Pílula de nova versão, como a do Spotify e a do Discord: "Baixando atualização…" enquanto o
+// instalador baixa e "Reiniciar para atualizar" quando ele está pronto.
+component AppUpdateButton inherits Pressable {
+    property <bool> ready: Shell.app-update == AppUpdateBadge.ready;
+    property <string> label: Shell.app-update == AppUpdateBadge.downloading ? "Baixando atualização…"
+        : root.ready ? "Reiniciar para atualizar"
+        : "Nova versão disponível";
+    property <string> hint: Shell.app-update == AppUpdateBadge.downloading
+        ? "A versão " + Shell.app-update-version + " está sendo baixada."
+        : root.ready ? "A versão " + Shell.app-update-version + " está pronta. O App Updater fecha e abre de novo na versão nova."
+        : "A versão " + Shell.app-update-version + " foi publicada. Abre a página da versão.";
+
+    enabled: Shell.app-update != AppUpdateBadge.downloading;
+    radius: 14px;
+    height: 28px;
+    width: content.preferred-width;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+
+    Rectangle {
+        border-radius: 14px;
+        background: root.ready ? Tokens.accent : Tokens.accent-tint;
+        opacity: root.pressed ? 0.7 : root.hovered ? 0.85 : 1;
+    }
+
+    content := HorizontalLayout {
+        padding-left: Tokens.space-3;
+        padding-right: Tokens.space-3;
+        spacing: 6px;
+
+        // Download (E896).
+        Text {
+            text: "\u{E896}";
+            font-family: Tokens.icon-font-family;
+            font-size: 12px;
+            color: root.ready ? Tokens.on-accent : Tokens.accent-text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.label;
+            font-size: Tokens.font-footnote;
+            font-weight: 600;
+            color: root.ready ? Tokens.on-accent : Tokens.accent-text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <image> icon;
+    callback close-clicked();
+
+    height: 36px;
+
+    HorizontalLayout {
+        // Arrastar move a janela; clique duplo maximiza ou restaura, como na barra do Windows.
+        WindowMoveArea {
+            horizontal-stretch: 1;
+
+            TouchArea {
+                double-clicked => {
+                    Shell.toggle-maximize();
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Tokens.space-3;
+                spacing: Tokens.space-2;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: root.icon;
+                        width: 16px;
+                        height: 16px;
+                        accessible-role: none;
+                    }
+                }
+
+                Text {
+                    text: "App Updater";
+                    font-size: Tokens.font-footnote;
+                    color: Tokens.label-secondary;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        if Shell.app-update != AppUpdateBadge.none: VerticalLayout {
+            alignment: center;
+            padding-right: Tokens.space-2;
+
+            AppUpdateButton {
+                clicked => {
+                    Shell.app-update-clicked();
+                }
+            }
+        }
+
+        CaptionButton {
+            glyph: "\u{E921}";
+            label: "Minimizar";
+            clicked => {
+                Shell.minimize();
+            }
+        }
+
+        CaptionButton {
+            glyph: Shell.maximized ? "\u{E923}" : "\u{E922}";
+            label: Shell.maximized ? "Restaurar" : "Maximizar";
+            clicked => {
+                Shell.toggle-maximize();
+            }
+        }
+
+        CaptionButton {
+            glyph: "\u{E8BB}";
+            label: "Fechar";
+            is-close: true;
+            clicked => {
+                root.close-clicked();
+            }
+        }
+    }
+}

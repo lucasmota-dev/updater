@@ -7,7 +7,7 @@ use updater_core::storage::AppearanceMode;
 use updater_core::update_check::AppVersion;
 
 use crate::context::Context;
-use crate::{AppWindow, Notice, SettingsState, Shell, ThemeChoice, system};
+use crate::{AppWindow, Notice, SettingsState, Shell, ThemeChoice};
 
 pub fn bind(window: &AppWindow, context: &Arc<Context>) {
     let shell = window.global::<Shell>();
@@ -55,14 +55,35 @@ pub fn bind(window: &AppWindow, context: &Arc<Context>) {
         }
     });
 
-    let ctx = Arc::clone(context);
+    bind_window_buttons(window);
+}
+
+/// Minimizar e maximizar da barra de título própria (o Fechar chama o `close()` da janela, que
+/// passa pelo mesmo tratamento do Alt+F4: esconder na bandeja ou encerrar).
+fn bind_window_buttons(window: &AppWindow) {
+    let shell = window.global::<Shell>();
+
     let weak = window.as_weak();
-    shell.on_notice_action(move || {
-        if let Some(url) = ctx.notice_link.get() {
-            system::open_url(&url);
-        }
+    shell.on_minimize(move || {
         if let Some(window) = weak.upgrade() {
-            window.global::<Shell>().set_notice(Notice::default());
+            window.window().set_minimized(true);
+        }
+    });
+
+    let weak = window.as_weak();
+    shell.on_toggle_maximize(move || {
+        if let Some(window) = weak.upgrade() {
+            let maximized = !window.window().is_maximized();
+            window.window().set_maximized(maximized);
+            window.global::<Shell>().set_maximized(maximized);
+        }
+    });
+
+    let weak = window.as_weak();
+    shell.on_window_resized(move || {
+        if let Some(window) = weak.upgrade() {
+            let maximized = window.window().is_maximized();
+            window.global::<Shell>().set_maximized(maximized);
         }
     });
 }

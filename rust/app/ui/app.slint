@@ -1,9 +1,9 @@
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import {
-    AboutState, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState, InstallState, Notice,
-    NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow, SettingsState, Shell,
-    ThemeChoice, UpdateRow, UpdatesState
+    AboutState, AppUpdateBadge, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState,
+    InstallState, Notice, NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow,
+    SettingsState, Shell, ThemeChoice, UpdateRow, UpdatesState
 } from "state.slint";
 import { ButtonKind, Body, Footnote, Headline, HigButton, NavItem } from "components.slint";
 import { UpdatesPage } from "pages/updates.slint";
@@ -11,11 +11,12 @@ import { InstallPage } from "pages/install.slint";
 import { HistoryPage } from "pages/history.slint";
 import { SettingsPage } from "pages/settings.slint";
 import { AboutPage } from "pages/about.slint";
+import { TitleBar } from "title_bar.slint";
 
 export {
-    AboutState, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState, InstallState, Notice,
-    NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow, SettingsState, Shell,
-    ThemeChoice, UpdateRow, UpdatesState
+    AboutState, AppUpdateBadge, ExcludedRow, HistoryPackageRow, HistoryRow, HistoryState,
+    InstallState, Notice, NoticeKind, Page, PackageIcon, QueueRow, QueueState, SearchRow,
+    SettingsState, Shell, ThemeChoice, UpdateRow, UpdatesState
 }
 
 // Faixa de aviso no topo (resultado de operações, nova versão etc.).
@@ -47,12 +48,6 @@ component NoticeBanner inherits Rectangle {
             }
         }
 
-        if Shell.notice.action-label != "": HigButton {
-            text: Shell.notice.action-label;
-            clicked => {
-                Shell.notice-action();
-            }
-        }
 
         HigButton {
             text: "Fechar";
@@ -131,6 +126,17 @@ export component AppWindow inherits Window {
     background: Tokens.surface;
     default-font-family: Tokens.font-family;
     default-font-size: Tokens.font-body;
+    // Sem a moldura do Windows: a barra de título é a do app (TitleBar), com o botão de nova
+    // versão ao lado de minimizar, maximizar e fechar. A borda de 6 px redimensiona a janela.
+    no-frame: true;
+    resize-border-width: 6px;
+
+    changed width => {
+        Shell.window-resized();
+    }
+    changed height => {
+        Shell.window-resized();
+    }
 
     // "changed" só observa propriedades do próprio componente.
     property <ThemeChoice> theme: Shell.theme;
@@ -141,6 +147,13 @@ export component AppWindow inherits Window {
     }
 
     VerticalLayout {
+        TitleBar {
+            icon: root.icon;
+            close-clicked => {
+                root.close();
+            }
+        }
+
         HorizontalLayout {
             vertical-stretch: 1;
             padding: Tokens.space-3;

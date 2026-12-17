@@ -11,13 +11,26 @@ export struct Notice {
     kind: NoticeKind,
     title: string,
     message: string,
-    // Texto do botão de ação; vazio = sem botão.
-    action-label: string,
 }
 
 // Janela, navegação, avisos e diálogo de confirmação.
+// Botão de nova versão na barra de título (ao lado de minimizar, maximizar e fechar).
+export enum AppUpdateBadge {
+    // Nenhuma versão nova: o botão não aparece.
+    none,
+    // Baixando a versão nova em segundo plano.
+    downloading,
+    // Instalador baixado e conferido: o botão reinicia o app na versão nova.
+    ready,
+    // Versão nova que o app não instala sozinho (cópia portátil): o botão abre a release.
+    available,
+}
+
 export global Shell {
     in-out property <Page> page: Page.updates;
+    in property <AppUpdateBadge> app-update: AppUpdateBadge.none;
+    in property <string> app-update-version;
+    in property <bool> maximized;
     in-out property <bool> nav-collapsed;
     in-out property <ThemeChoice> theme: ThemeChoice.system;
     in property <string> version-text;
@@ -31,9 +44,13 @@ export global Shell {
     callback page-opened(Page);
     callback nav-collapsed-changed(bool);
     callback theme-changed(ThemeChoice);
-    callback notice-action();
     callback notice-dismissed();
     callback dialog-answered(bool);
+    callback app-update-clicked();
+    callback minimize();
+    callback toggle-maximize();
+    // O tamanho da janela mudou: confere se ela está maximizada (Win+↑, arrastar ao topo).
+    callback window-resized();
 }
 
 // Ícone de um pacote: a imagem, quando carregada, ou a inicial do nome.

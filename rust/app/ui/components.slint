@@ -13,7 +13,7 @@ component FocusRing inherits Rectangle {
 }
 
 // Base dos controles clicáveis: mouse, Espaço/Enter, foco e acessibilidade.
-component Pressable {
+export component Pressable {
     in property <bool> enabled: true;
     in property <length> radius: Tokens.radius-sm;
     out property <bool> pressed: touch.pressed;

@@ -119,10 +119,12 @@ fn run_window(minimized: bool) -> Result<(), slint::PlatformError> {
 
     // Fechar a janela: esconde na bandeja (se o usuário escolheu) ou encerra o app.
     let has_tray = tray::create(&window, &context);
-    let ctx = Arc::clone(&context);
+    let (weak, ctx) = (window.as_weak(), Arc::clone(&context));
     window.window().on_close_requested(move || {
         if has_tray && ctx.minimize_to_tray.load() {
             ctx.window_hidden.store(true, Ordering::SeqCst);
+            // Versão nova já baixada: instala agora, sem aparecer, e volta para a bandeja.
+            about::install_if_ready_while_hidden(&weak, &ctx);
         } else {
             let _ = slint::quit_event_loop();
         }
