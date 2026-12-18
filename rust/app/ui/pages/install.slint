@@ -10,6 +10,10 @@ component ColumnCaption inherits Text {
 }
 
 component SearchResults inherits Card {
+    // Colunas: largura preferida zero e fatores de esticamento, para que a largura dependa só
+    // das proporções, e não do texto de cada linha. Assim cabeçalho e linhas ficam alinhados.
+    property <length> check-width: 34px;
+
     VerticalLayout {
         HorizontalLayout {
             padding: Tokens.space-3;
@@ -42,7 +46,7 @@ component SearchResults inherits Card {
             spacing: Tokens.space-2;
 
             CheckBox {
-                width: 34px;
+                width: root.check-width;
                 checked: InstallState.selected-count > 0 && InstallState.selected-count == InstallState.visible-count;
                 enabled: InstallState.visible-count > 0;
                 accessible-label: "Marcar ou desmarcar todos";
@@ -52,22 +56,30 @@ component SearchResults inherits Card {
             }
 
             ColumnCaption {
-                horizontal-stretch: 2;
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.34;
                 text: "Aplicativo e publicador";
             }
 
             ColumnCaption {
-                horizontal-stretch: 1.6;
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.28;
                 text: "Identificador (ID)";
             }
 
             ColumnCaption {
-                horizontal-stretch: 0.8;
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.14;
                 text: "Versão";
             }
 
             ColumnCaption {
-                horizontal-stretch: 1.2;
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.24;
                 text: "Situação";
             }
         }
@@ -99,7 +111,7 @@ component SearchResults inherits Card {
                     spacing: Tokens.space-2;
 
                     CheckBox {
-                        width: 34px;
+                        width: root.check-width;
                         checked: row.selected;
                         accessible-label: row.name;
                         toggled => {
@@ -109,7 +121,9 @@ component SearchResults inherits Card {
                     }
 
                     HorizontalLayout {
-                        horizontal-stretch: 2;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: 0.34;
                         spacing: 10px;
 
                         VerticalLayout {
@@ -134,7 +148,9 @@ component SearchResults inherits Card {
                     }
 
                     Text {
-                        horizontal-stretch: 1.6;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: 0.28;
                         text: row.id;
                         font-size: Tokens.font-body;
                         color: Tokens.label;
@@ -143,7 +159,9 @@ component SearchResults inherits Card {
                     }
 
                     Text {
-                        horizontal-stretch: 0.8;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: 0.14;
                         text: row.version;
                         font-size: Tokens.font-body;
                         color: Tokens.label;
@@ -152,7 +170,9 @@ component SearchResults inherits Card {
                     }
 
                     Text {
-                        horizontal-stretch: 1.2;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: 0.24;
                         text: row.status;
                         font-size: Tokens.font-footnote;
                         color: Tokens.label-secondary;
@@ -174,6 +194,7 @@ component InstallQueue inherits Card {
             spacing: Tokens.space-2;
 
             VerticalLayout {
+                horizontal-stretch: 1;
                 alignment: center;
                 Headline {
                     text: "Fila de instalação";
@@ -219,6 +240,7 @@ component InstallQueue inherits Card {
             }
 
             VerticalLayout {
+                horizontal-stretch: 1;
                 alignment: center;
                 Headline {
                     text: item.name;

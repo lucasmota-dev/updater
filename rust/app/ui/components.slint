@@ -68,8 +68,10 @@ export component HigButton inherits Pressable {
 
     min-height: Tokens.control-height;
     max-height: Tokens.control-height;
+    // Largura do texto mais o preenchimento: o botão nunca estica para ocupar a linha.
     min-width: label.preferred-width + 2 * Tokens.space-3;
     preferred-width: self.min-width;
+    max-width: self.min-width;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     opacity: root.enabled ? 1 : 0.4;
@@ -330,6 +332,7 @@ export component SettingRow {
         spacing: Tokens.space-4;
 
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
 

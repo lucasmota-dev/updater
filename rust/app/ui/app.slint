@@ -32,7 +32,9 @@ component NoticeBanner inherits Rectangle {
         padding: Tokens.space-3;
         spacing: Tokens.space-3;
 
+        // O texto ocupa a largura livre; o botão Fechar fica no canto direito.
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
 
@@ -48,12 +50,16 @@ component NoticeBanner inherits Rectangle {
             }
         }
 
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
 
-        HigButton {
-            text: "Fechar";
-            kind: ButtonKind.plain;
-            clicked => {
-                Shell.notice-dismissed();
+            HigButton {
+                text: "Fechar";
+                kind: ButtonKind.plain;
+                clicked => {
+                    Shell.notice-dismissed();
+                }
             }
         }
     }
