@@ -12,6 +12,7 @@ Feito em Rust, com interface em [Slint](https://slint.dev). Interface em portugu
 - **Agendamento:** atualização automática a cada intervalo de horas, diária ou semanal, por uma tarefa do Agendador de Tarefas do Windows.
 - **Histórico:** registro local de todas as verificações, atualizações e instalações.
 - **Aparência:** tema claro, escuro ou igual ao do Windows; cor de destaque fixa (azul padrão); menu lateral que pode ser recolhido.
+- **Janela:** abre sempre centralizada, com 90% da área útil da tela (sem a barra de tarefas). Em telas pequenas, abre maximizada: quando a área útil é menor que cerca de 1223 × 800 pixels, já descontada a escala do Windows (por exemplo, 1366 × 768).
 - **Área de notificação:** opção de continuar rodando na bandeja ao fechar a janela.
 - **Atualização do próprio app:** ao abrir e a cada 6 horas, o App Updater procura uma versão nova no GitHub e a baixa em segundo plano. Quando ela está pronta, o botão **Reiniciar para atualizar** aparece na barra de título, ao lado de minimizar, maximizar e fechar. Com a janela escondida na bandeja, o app se atualiza sem aparecer. Também há o botão **Buscar nova versão** na página **Sobre**.
 

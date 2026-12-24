@@ -9,6 +9,7 @@ mod elevation;
 mod history;
 mod icons;
 mod install;
+mod placement;
 mod settings;
 mod shell;
 mod system;
@@ -160,6 +161,7 @@ fn run_window(minimized: bool) -> Result<(), slint::PlatformError> {
     if minimized && has_tray {
         context.window_hidden.store(true, Ordering::SeqCst);
     } else {
+        placement::apply(&window);
         window.show()?;
     }
     slint::run_event_loop_until_quit()

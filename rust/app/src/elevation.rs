@@ -6,8 +6,8 @@
 //! administrador. Quando um instalador exige administrador, só aquele `winget` é elevado, com o
 //! aviso do UAC (`runas`).
 //!
-//! Este é o único módulo com código `unsafe`: as chamadas da API do Windows sem equivalente
-//! seguro. Cada bloco tem a justificativa ao lado.
+//! O código `unsafe` fica só aqui e em `placement.rs`: as chamadas da API do Windows sem
+//! equivalente seguro. Cada bloco tem a justificativa ao lado.
 #![allow(unsafe_code)]
 
 use std::ffi::OsStr;

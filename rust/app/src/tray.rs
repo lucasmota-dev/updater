@@ -12,7 +12,7 @@ use tray_icon::{Icon, MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use updater_core::icons::{decode, to_pixels};
 
 use crate::context::Context;
-use crate::{AppWindow, UpdatesState};
+use crate::{AppWindow, UpdatesState, placement};
 
 const LOGO: &[u8] = include_bytes!("../../../assets/icons/updater-128.png");
 
@@ -107,9 +107,12 @@ pub fn set_status(message: &str) {
 fn run(window: &AppWindow, context: &Arc<Context>, action: Action) {
     match action {
         Action::Open => {
-            context.window_hidden.store(false, Ordering::SeqCst);
-            let _ = window.show();
             window.window().set_minimized(false);
+            // Já visível: só volta para a frente, sem desfazer o tamanho escolhido pelo usuário.
+            if context.window_hidden.swap(false, Ordering::SeqCst) {
+                placement::apply(window);
+            }
+            let _ = window.show();
             // Aberto antes de terminar a espera da inicialização: busca agora.
             crate::updates::refresh_if_pending(window, context);
         }
