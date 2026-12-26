@@ -135,7 +135,8 @@ export component AppWindow inherits Window {
     // Sem a moldura do Windows: a barra de título é a do app (TitleBar), com o botão de nova
     // versão ao lado de minimizar, maximizar e fechar. A borda de 6 px redimensiona a janela.
     no-frame: true;
-    resize-border-width: 6px;
+    // Maximizada, não há borda: o Slint não confere isso e mostraria o cursor de redimensionar.
+    resize-border-width: Shell.maximized ? 0px : 6px;
 
     changed width => {
         Shell.window-resized();
