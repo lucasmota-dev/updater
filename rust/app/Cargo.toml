@@ -21,7 +21,7 @@ slint = { version = "1.19", default-features = false, features = [
     "compat-1-2",
     "system-tray",
 ] }
-tray-icon = "0.28"
+tray-icon = "0.29"
 updater-core = { path = "../core" }
 uuid = { version = "1.29", features = ["v4"] }
 winreg = "0.56"
