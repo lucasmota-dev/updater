@@ -16,6 +16,8 @@ component FocusRing inherits Rectangle {
 export component Pressable {
     in property <bool> enabled: true;
     in property <length> radius: Tokens.radius-sm;
+    // Área de clique e toque além da borda, em cima e embaixo, sem mudar o tamanho visual.
+    in property <length> touch-margin: 0px;
     out property <bool> pressed: touch.pressed;
     out property <bool> hovered: touch.has-hover;
     callback clicked();
@@ -50,6 +52,8 @@ export component Pressable {
     }
 
     touch := TouchArea {
+        y: -root.touch-margin;
+        height: root.height + 2 * root.touch-margin;
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
@@ -158,6 +162,7 @@ export component Segment inherits Pressable {
     radius: Tokens.radius-nav;
     min-width: label.preferred-width + 2 * Tokens.space-4;
     height: Tokens.control-height - 4px;
+    touch-margin: 2px;
     accessible-role: button;
     accessible-label: root.text;
     accessible-checkable: true;
